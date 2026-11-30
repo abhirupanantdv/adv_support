@@ -100,7 +100,6 @@ export default function TicketsProvider({ children }) {
     const warning = [body.warning, fileWarning].filter(Boolean).join(" ");
     const ticket = { ...body.ticket, attachments, uploadWarning: warning };
     setTickets((prev) => [ticket, ...prev.filter((item) => item.id !== ticket.id)].sort(byUpdated));
-    setToast(warning ? `Ticket ${ticket.id} created. ${warning}` : `Ticket ${ticket.id} created`);
     return ticket;
   }, []);
 

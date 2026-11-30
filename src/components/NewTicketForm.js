@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { fetchOptions } from "@/lib/erpClient";
 import { MediaGrid } from "@/components/MediaPreview";
+import { ScreenCapture } from "@/components/ScreenCapture";
 import { useTickets } from "@/components/TicketsProvider";
 import { IconChat, IconPlus, IconTickets, PageFrame, fieldClass, ghostBtn, primaryBtn } from "@/components/ui";
 
@@ -39,7 +40,9 @@ export default function NewTicketForm() {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
   const [files, setFiles] = useState([]);
+  const [created, setCreated] = useState(null);
   const filesRef = useRef([]);
+  const captureRef = useRef(null);
   const subjectRef = useRef(null);
 
   useEffect(() => {
@@ -184,8 +187,10 @@ export default function NewTicketForm() {
 
     setSubmitting(true);
     try {
+      await captureRef.current?.finish?.();
       const ticket = await createTicket({ ...form, files: filesRef.current.map((item) => item.file) });
-      navigate(`/tickets/${ticket.id}`, { state: { uploadWarning: ticket.uploadWarning || "" } });
+      setCreated(ticket);
+      setSubmitting(false);
     } catch (error) {
       setErrors((current) => ({ ...current, form: error.message }));
       setSubmitting(false);
@@ -224,7 +229,7 @@ export default function NewTicketForm() {
           </FormSection>
 
           <FormSection title="Attachments">
-            <AttachmentField files={files} error={errors.attachments} disabled={submitting} onAdd={addFiles} onReplace={replaceFile} onRemove={removeFile} />
+            <AttachmentField captureRef={captureRef} files={files} error={errors.attachments} disabled={submitting} onAdd={addFiles} onReplace={replaceFile} onRemove={removeFile} />
           </FormSection>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -239,7 +244,57 @@ export default function NewTicketForm() {
           </div>
         </form>
       </div>
+      {created ? (
+        <CreatedDialog
+          ticket={created}
+          onView={() => navigate(`/tickets/${created.id}`, { state: { uploadWarning: created.uploadWarning || "" } })}
+          onList={() => navigate("/tickets")}
+        />
+      ) : null}
     </PageFrame>
+  );
+}
+
+function CreatedDialog({ ticket, onView, onList }) {
+  const viewRef = useRef(null);
+
+  useEffect(() => {
+    viewRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKey(event) {
+      if (event.key === "Escape") onView();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onView]);
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/50 p-4" role="presentation" onClick={onView}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ticket-created-title"
+        className="cove-in w-full max-w-md rounded-2xl border border-ink/10 bg-paper p-6 shadow-[0_24px_80px_rgba(9,31,43,0.28)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <p className="text-xs font-medium uppercase tracking-[0.16em] text-mute">Ticket {ticket.id}</p>
+        <h2 id="ticket-created-title" className="mt-2 font-display text-3xl tracking-tight">
+          The ticket has been created
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-mute">It is on the service desk. You can open it now or go back to the list.</p>
+        {ticket.uploadWarning ? <p className="mt-3 text-sm leading-6 text-ink">{ticket.uploadWarning}</p> : null}
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <button type="button" className={ghostBtn} onClick={onList}>
+            All tickets
+          </button>
+          <button type="button" ref={viewRef} className={primaryBtn} onClick={onView}>
+            View ticket
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -290,7 +345,7 @@ function previewUrl(file) {
   }
 }
 
-function AttachmentField({ files, error, disabled, onAdd, onReplace, onRemove }) {
+function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace, onRemove }) {
   const [over, setOver] = useState(false);
   const [reading, setReading] = useState("");
   const [localError, setLocalError] = useState("");
@@ -342,16 +397,16 @@ function AttachmentField({ files, error, disabled, onAdd, onReplace, onRemove })
       >
         <span className="text-sm font-medium">{files.length ? "Add another photo or video" : "Add photos or videos"}</span>
         <span className="text-xs leading-5 text-mute">
-          Add more than one. Photos under 10 MB, videos under 25 MB. Drop them here, or choose from your device.
+          Add more than one. Photos under 10 MB, videos under 25 MB. Drop them here, choose from your device, or use Capture screen and Record screen. The photo or video is added to this ticket.
         </span>
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <ScreenCapture captureRef={captureRef} disabled={disabled || full || !!reading} maxBytes={VIDEO_LIMIT} onCapture={(file) => take([file])} onError={setLocalError}>
           <FilePicker accept="image/*" disabled={disabled || full} onPick={take}>
             Add photos
           </FilePicker>
           <FilePicker accept="video/*" disabled={disabled || full} onPick={take}>
             Add videos
           </FilePicker>
-        </div>
+        </ScreenCapture>
       </div>
       {reading ? <p className="mt-3 text-sm font-medium">Adding {reading}</p> : null}
       {localError || error ? <p className="mt-3 text-sm font-medium">{localError || error}</p> : null}

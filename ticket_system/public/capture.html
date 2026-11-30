@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Screen capture</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #f4f7f8;
+        color: #102833;
+        font: 15px/1.5 system-ui, sans-serif;
+      }
+      main {
+        width: min(400px, calc(100% - 32px));
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      p {
+        margin: 8px 0 0;
+        color: #4d6470;
+      }
+      button {
+        margin-top: 16px;
+        border: 0;
+        border-radius: 999px;
+        background: #102833;
+        color: #f4f7f8;
+        padding: 10px 16px;
+        font: inherit;
+        cursor: pointer;
+      }
+      button[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Screen capture</h1>
+      <p id="status">Waiting for the ticket form.</p>
+      <button id="action" type="button" hidden>Share screen</button>
+    </main>
+    <script>
+      const title = document.getElementById("title");
+      const status = document.getElementById("status");
+      const action = document.getElementById("action");
+      let parentOrigin = "";
+      let mode = "photo";
+      let maxBytes = 25 * 1024 * 1024;
+      let accepted = false;
+      let recorder = null;
+      let stream = null;
+
+      if (!window.opener) {
+        status.textContent = "Open this window from the ticket form.";
+      }
+
+      window.addEventListener("message", (event) => {
+        if (!window.opener || event.source !== window.opener) return;
+        const data = event.data || {};
+        if (data.type === "ticket-capture-stop") {
+          stopRecording();
+          return;
+        }
+        if (data.type !== "ticket-capture-start" || accepted) return;
+        accepted = true;
+        parentOrigin = event.origin;
+        mode = data.mode === "record" ? "record" : "photo";
+        if (data.maxBytes) maxBytes = data.maxBytes;
+        window.opener.postMessage({ type: "ticket-capture-ready" }, parentOrigin);
+        run().catch(handleFailure);
+      });
+
+      action.addEventListener("click", () => {
+        if (recorder && recorder.state === "recording") {
+          stopRecording();
+          return;
+        }
+        action.hidden = true;
+        run().catch(handleFailure);
+      });
+
+      async function run() {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          fail("This window cannot capture the screen.");
+          return;
+        }
+        status.textContent = mode === "record" ? "Choose the screen to record." : "Choose the screen to capture.";
+        stream = await displayStream(mode === "record");
+        if (mode === "record") {
+          title.textContent = "Recording";
+          action.hidden = false;
+          action.textContent = "Stop and add";
+          startRecording(stream);
+          return;
+        }
+        const file = await frameFile(stream);
+        stopStream(stream);
+        await sendFile(file);
+        window.close();
+      }
+
+      function startRecording(nextStream) {
+        const chosen = recorderChoice();
+        const chunks = [];
+        let bytes = 0;
+        const options = { videoBitsPerSecond: 1200000 };
+        if (chosen.mime) options.mimeType = chosen.mime;
+        recorder = new MediaRecorder(nextStream, options);
+        const started = Date.now();
+        const timer = setInterval(() => {
+          const seconds = Math.floor((Date.now() - started) / 1000);
+          const minutes = Math.floor(seconds / 60);
+          status.textContent = "Recording " + minutes + ":" + String(seconds % 60).padStart(2, "0");
+          post({ type: "ticket-capture-recording", seconds });
+        }, 500);
+        recorder.ondataavailable = (event) => {
+          if (!event.data?.size) return;
+          chunks.push(event.data);
+          bytes += event.data.size;
+          if (bytes >= maxBytes * 0.9) stopRecording();
+        };
+        recorder.onstop = async () => {
+          clearInterval(timer);
+          stopStream(nextStream);
+          const type = recorder.mimeType || chosen.mime || "video/webm";
+          const blob = new Blob(chunks, { type });
+          if (!blob.size) {
+            fail("The recording was empty. Try again.");
+            return;
+          }
+          const file = new File([blob], "screen-" + stamp() + "." + chosen.ext, { type });
+          await sendFile(file);
+          window.close();
+        };
+        nextStream.getVideoTracks()[0]?.addEventListener("ended", () => stopRecording());
+        recorder.start(1000);
+        status.textContent = "Recording 0:00";
+        post({ type: "ticket-capture-recording", seconds: 0 });
+      }
+
+      function stopRecording() {
+        if (recorder && recorder.state === "recording") recorder.stop();
+      }
+
+      function handleFailure(error) {
+        const name = error?.name || "";
+        if (name === "NotAllowedError" || name === "AbortError" || name === "NotFoundError") {
+          accepted = true;
+          action.hidden = false;
+          action.textContent = mode === "record" ? "Record screen" : "Capture screen";
+          status.textContent = "Share was cancelled. Use the button to try again.";
+          return;
+        }
+        fail("Could not capture the screen. Try again.");
+      }
+
+      function fail(message) {
+        status.textContent = message;
+        post({ type: "ticket-capture-error", message });
+      }
+
+      async function sendFile(file) {
+        const buffer = await file.arrayBuffer();
+        post({ type: "ticket-capture-file", name: file.name, mime: file.type, buffer });
+      }
+
+      function post(message) {
+        if (!window.opener || !parentOrigin) return;
+        window.opener.postMessage(message, parentOrigin);
+      }
+
+      async function displayStream(withAudio) {
+        const video = { frameRate: withAudio ? { ideal: 30, max: 30 } : 1 };
+        if (!withAudio) return navigator.mediaDevices.getDisplayMedia({ video, audio: false });
+        try {
+          return await navigator.mediaDevices.getDisplayMedia({ video, audio: true });
+        } catch (error) {
+          if (error?.name === "NotAllowedError" || error?.name === "AbortError" || error?.name === "NotFoundError") throw error;
+          return navigator.mediaDevices.getDisplayMedia({ video, audio: false });
+        }
+      }
+
+      async function frameFile(nextStream) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = nextStream;
+        await video.play();
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("timeout")), 8000);
+          const ready = () => {
+            if (!video.videoWidth) return;
+            clearTimeout(timer);
+            resolve();
+          };
+          if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(() => setTimeout(ready, 250));
+          else video.addEventListener("loadeddata", () => setTimeout(ready, 250), { once: true });
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        video.pause();
+        video.srcObject = null;
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob?.size) throw new Error("empty");
+        return new File([blob], "screen-" + stamp() + ".png", { type: "image/png" });
+      }
+
+      function recorderChoice() {
+        const types = [
+          ["video/webm;codecs=vp8,opus", "webm"],
+          ["video/webm;codecs=vp9,opus", "webm"],
+          ["video/webm", "webm"],
+          ["video/mp4", "mp4"],
+        ];
+        if (typeof MediaRecorder === "undefined") return { mime: "", ext: "webm" };
+        for (const [mime, ext] of types) {
+          if (MediaRecorder.isTypeSupported(mime)) return { mime, ext };
+        }
+        return { mime: "", ext: "webm" };
+      }
+
+      function stopStream(nextStream) {
+        nextStream?.getTracks().forEach((track) => track.stop());
+      }
+
+      function stamp() {
+        const date = new Date();
+        const part = (value, width = 2) => String(value).padStart(width, "0");
+        return (
+          date.getFullYear() +
+          part(date.getMonth() + 1) +
+          part(date.getDate()) +
+          "-" +
+          part(date.getHours()) +
+          part(date.getMinutes()) +
+          part(date.getSeconds())
+        );
+      }
+    </script>
+  </body>
+</html>
