@@ -1,5 +1,7 @@
 import frappe
 
+from ticket_system.portal_customer import ensure_customers_for_customer_role
+
 # Standard ITSM classification for Service Ticket.
 ITSM_CATEGORIES = {
     "Hardware": ["Desktop", "Laptop", "Server", "Monitor", "Peripheral", "Storage"],
@@ -40,6 +42,7 @@ def after_install():
 
 def after_migrate():
     ensure_itsm_categories()
+    ensure_customers_for_customer_role()
 
 
 def ensure_itsm_categories():

@@ -95,12 +95,12 @@ export default function Overview() {
 
   return (
     <div className="support-page min-h-full">
-      <section className="relative z-30 flex min-h-[22rem] w-full items-center justify-center overflow-visible sm:min-h-[26rem] lg:min-h-[30rem]">
+      <section className="relative z-30 flex min-h-[32rem] w-full items-center justify-center overflow-visible sm:min-h-[42rem] lg:min-h-[min(100dvh,56rem)]">
         <img src={`${import.meta.env.BASE_URL}hero-support.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(9,31,43,0.62),rgba(9,31,43,0.28)_58%,rgba(9,31,43,0.5))]" />
         <div className={`relative z-10 w-full ${pagePad} py-16 text-center text-white`}>
-          <h1 className="font-display text-4xl tracking-tight text-balance sm:text-5xl lg:text-6xl">Welcome to AnantDV Support</h1>
-          <div className="relative z-50 mx-auto mt-8 w-full max-w-xl">
+          <h1 className="font-display text-5xl tracking-tight text-balance sm:text-6xl lg:text-7xl">Welcome to AnantDV Support</h1>
+          <div className="relative z-50 mx-auto mt-10 w-full max-w-2xl">
             <form data-tour="home-search" data-search-anchor onSubmit={onSearch} className="flex w-full items-center rounded-full bg-white px-4 text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="search">
               <IconSearch className="size-4 shrink-0 text-[#607787]" />
               <label className="sr-only" htmlFor="support-search">
@@ -112,7 +112,7 @@ export default function Overview() {
                 onChange={(event) => setIssueQuery(event.target.value)}
                 placeholder="Issue category"
                 autoComplete="off"
-                className="h-12 w-full bg-transparent px-3 text-sm text-[#102A38] outline-none placeholder:text-[#607787]"
+                className="h-14 w-full bg-transparent px-3 text-base text-[#102A38] outline-none placeholder:text-[#607787]"
               />
               <button type="submit" className="sr-only">
                 Search

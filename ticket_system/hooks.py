@@ -43,6 +43,9 @@ doctype_js = {
 }
 
 doc_events = {
+    "User": {
+        "on_update": "ticket_system.portal_customer.ensure_customer_for_user",
+    },
     "Service Ticket": {
         "before_insert": "ticket_system.inbound_email.preserve_support_mail_ticket",
         "validate": "ticket_system.service_ticket.validate",
