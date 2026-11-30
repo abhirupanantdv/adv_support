@@ -6,6 +6,7 @@ import { formatWhen } from "@/lib/tickets";
 export default function Notifications() {
   const navigate = useNavigate();
   const ref = useRef(null);
+  const dismissed = useRef(new Set());
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
@@ -17,8 +18,11 @@ export default function Notifications() {
       try {
         const body = await fetchNotifications();
         if (cancelled) return;
-        setItems(Array.isArray(body.notifications) ? body.notifications : []);
-        setUnread(Number(body.unread) || 0);
+        const next = (Array.isArray(body.notifications) ? body.notifications : []).filter(
+          (row) => !row.read && !dismissed.current.has(row.id),
+        );
+        setItems(next);
+        setUnread(next.length);
         setNow(Date.now());
       } catch {
         if (!cancelled) {
@@ -54,12 +58,13 @@ export default function Notifications() {
   async function openItem(item) {
     setOpen(false);
     if (!item.read) {
-      setItems((current) => current.map((row) => (row.id === item.id ? { ...row, read: true } : row)));
+      dismissed.current.add(item.id);
+      setItems((current) => current.filter((row) => row.id !== item.id));
       setUnread((count) => Math.max(0, count - 1));
       try {
         await markNotificationRead(item.id);
       } catch {
-        /* The ticket still opens if marking it read fails. */
+        dismissed.current.delete(item.id);
       }
     }
     if (item.ticket) navigate(`/tickets/${item.ticket}`);

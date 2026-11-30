@@ -75,5 +75,38 @@
     "value": "1",
     "module": "Ticket System",
     "name": "Service Ticket-customer_complaint-hidden"
+  },
+  {
+    "doctype": "Property Setter",
+    "doctype_or_field": "DocField",
+    "doc_type": "Service Ticket",
+    "field_name": "service_category",
+    "property": "hidden",
+    "property_type": "Check",
+    "value": "1",
+    "module": "Ticket System",
+    "name": "Service Ticket-service_category-hidden"
+  },
+  {
+    "doctype": "Property Setter",
+    "doctype_or_field": "DocField",
+    "doc_type": "Service Ticket",
+    "field_name": "service_category",
+    "property": "in_list_view",
+    "property_type": "Check",
+    "value": "0",
+    "module": "Ticket System",
+    "name": "Service Ticket-service_category-in_list_view"
+  },
+  {
+    "doctype": "Property Setter",
+    "doctype_or_field": "DocField",
+    "doc_type": "Service Ticket",
+    "field_name": "service_category",
+    "property": "in_standard_filter",
+    "property_type": "Check",
+    "value": "0",
+    "module": "Ticket System",
+    "name": "Service Ticket-service_category-in_standard_filter"
   }
 ]

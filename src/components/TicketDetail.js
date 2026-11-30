@@ -79,7 +79,6 @@ export default function TicketDetail() {
                   { label: "Type", value: ticket.ticketType },
                   { label: "Category", value: ticket.category },
                   { label: "Sub Category", value: ticket.subCategoryLabel || ticket.subCategory },
-                  { label: "Service category", value: ticket.serviceCategory },
                   { label: "Priority", value: ticket.priority, mark: priorityTone(ticket.priority) },
                   { label: "Impact", value: ticket.impact },
                 ]}

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { CHANNELS, byUpdated, matchesFilter } from "@/lib/tickets";
-import { useNavSearch } from "@/components/AppShell";
+import { Link, useNavigate } from "react-router-dom";
+import { fetchOptions } from "@/lib/erpClient";
+import { CHANNELS, byUpdated } from "@/lib/tickets";
 import { useTickets } from "@/components/TicketsProvider";
 // import HomeFaq from "@/components/HomeFaq";
-import { IconChat, IconMail, IconPhone, IconPlus, IconSearch, IconTickets, ghostBtn, pagePad } from "@/components/ui";
+import { IconChat, IconMail, IconPhone, IconSearch, IconTickets, ghostBtn, pagePad } from "@/components/ui";
 
 const supportPrimaryBtn =
   "inline-flex items-center justify-center gap-2 rounded-full bg-[#087E83] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#06686c] active:scale-[0.98]";
@@ -14,12 +14,6 @@ const CHANNEL_ICONS = {
   email: IconMail,
   call: IconPhone,
 };
-
-const REACH = [
-  { icon: IconMail, label: "Email", value: "support@anantdv.com", href: "mailto:support@anantdv.com" },
-  { icon: IconTickets, label: "Tickets", value: "View your requests", href: "/tickets" },
-  { icon: IconPlus, label: "New request", value: "Open a ticket", href: "/tickets/new" },
-];
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const OPEN_MINUTES = 9 * 60;
@@ -38,9 +32,23 @@ function deskStatus(date) {
   return { open, next };
 }
 
+function issueHref(issue) {
+  const params = new URLSearchParams({ category: issue.category, issue: issue.name });
+  return `/tickets/new?${params.toString()}`;
+}
+
+function matchesIssue(issue, query) {
+  const q = query.trim().toLowerCase();
+  if (!q) return false;
+  return [issue.label, issue.category, issue.description]
+    .some((value) => String(value || "").toLowerCase().includes(q));
+}
+
 export default function Overview() {
   const { tickets } = useTickets();
-  const { query, revealSearch, applyQuery } = useNavSearch();
+  const navigate = useNavigate();
+  const [issueQuery, setIssueQuery] = useState("");
+  const [issues, setIssues] = useState([]);
   const [channel, setChannel] = useState("chat");
   const [now, setNow] = useState(() => new Date());
   const latest = [...tickets].sort(byUpdated)[0];
@@ -52,58 +60,86 @@ export default function Overview() {
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchOptions()
+      .then((data) => {
+        if (cancelled) return;
+        const rows = Array.isArray(data?.subCategories) ? data.subCategories : [];
+        setIssues(
+          rows
+            .map((item) => ({
+              name: item?.name || "",
+              label: item?.label || item?.name || "",
+              category: item?.category || "",
+              description: item?.description || "",
+            }))
+            .filter((item) => item.name && item.category),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setIssues([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const q = issueQuery.trim();
+  const matches = q ? issues.filter((issue) => matchesIssue(issue, q)) : [];
+
   function onSearch(event) {
     event.preventDefault();
+    if (matches[0]) navigate(issueHref(matches[0]));
   }
-
-  const q = query.trim();
-  const matches = q ? tickets.filter((ticket) => matchesFilter(ticket, "all", q)) : [];
 
   return (
     <div className="support-page min-h-full">
-      <section className="relative z-30 flex min-h-[22rem] w-full items-center justify-center sm:min-h-[26rem] lg:min-h-[30rem]">
+      <section className="relative z-30 flex min-h-[22rem] w-full items-center justify-center overflow-visible sm:min-h-[26rem] lg:min-h-[30rem]">
         <img src={`${import.meta.env.BASE_URL}hero-support.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(9,31,43,0.62),rgba(9,31,43,0.28)_58%,rgba(9,31,43,0.5))]" />
         <div className={`relative z-10 w-full ${pagePad} py-16 text-center text-white`}>
           <h1 className="font-display text-4xl tracking-tight text-balance sm:text-5xl lg:text-6xl">Welcome to AnantDV Support</h1>
-          <form data-tour="home-search" data-search-anchor onSubmit={onSearch} className="mx-auto mt-8 flex w-full max-w-xl items-center rounded-full bg-white px-4 text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="search">
-            <IconSearch className="size-4 shrink-0 text-[#607787]" />
-            <label className="sr-only" htmlFor="support-search">
-              Search support
-            </label>
-            <input
-              id="support-search"
-              value={query}
-              onFocus={revealSearch}
-              onChange={(event) => applyQuery(event.target.value)}
-              placeholder="Type your query"
-              className="h-12 w-full bg-transparent px-3 text-sm text-[#102A38] outline-none placeholder:text-[#607787]"
-            />
-            <button type="submit" className="sr-only">
-              Search
-            </button>
-          </form>
-          {q ? (
-            <div className="relative z-50 mx-auto mt-3 w-full max-w-xl overflow-hidden rounded-2xl bg-white text-left text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="listbox" aria-label="Matching tickets">
-              {matches.length ? (
-                <ul className="max-h-80 overflow-y-auto">
-                  {matches.map((ticket) => (
-                    <li key={ticket.id} className="border-b border-[#102A38]/10 last:border-b-0">
-                      <Link to={`/tickets/${ticket.id}`} className="block px-4 py-3 transition hover:bg-[#F1F6F6]">
-                        <span className="font-mono text-xs text-[#607787]">{ticket.id}</span>
-                        <span className="mt-0.5 block truncate text-sm font-medium">{ticket.subject}</span>
-                        <span className="mt-0.5 block truncate text-xs text-[#607787]">
-                          {[ticket.status || ticket.erpStatus, ticket.serviceCategory, ticket.priority].filter(Boolean).join(" · ") || "Open ticket"}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="px-4 py-4 text-sm text-[#607787]">No tickets match.</p>
-              )}
-            </div>
-          ) : null}
+          <div className="relative z-50 mx-auto mt-8 w-full max-w-xl">
+            <form data-tour="home-search" data-search-anchor onSubmit={onSearch} className="flex w-full items-center rounded-full bg-white px-4 text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="search">
+              <IconSearch className="size-4 shrink-0 text-[#607787]" />
+              <label className="sr-only" htmlFor="support-search">
+                Issue category
+              </label>
+              <input
+                id="support-search"
+                value={issueQuery}
+                onChange={(event) => setIssueQuery(event.target.value)}
+                placeholder="Issue category"
+                autoComplete="off"
+                className="h-12 w-full bg-transparent px-3 text-sm text-[#102A38] outline-none placeholder:text-[#607787]"
+              />
+              <button type="submit" className="sr-only">
+                Search
+              </button>
+            </form>
+            {q ? (
+              <div className="absolute inset-x-0 top-full z-[80] mt-3 overflow-hidden rounded-2xl bg-white text-left text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="listbox" aria-label="Matching issues">
+                {matches.length ? (
+                  <ul className="max-h-80 overflow-y-auto">
+                    {matches.map((issue) => (
+                      <li key={issue.name} className="border-b border-[#102A38]/10 last:border-b-0">
+                        <Link to={issueHref(issue)} className="block px-4 py-3 transition hover:bg-[#F1F6F6]">
+                          <span className="block truncate text-sm font-medium">{issue.label}</span>
+                          <span className="mt-0.5 block truncate text-xs font-medium text-[#102A38]">{issue.category}</span>
+                          {issue.description ? (
+                            <span className="mt-0.5 line-clamp-2 text-xs leading-5 text-[#607787]">{issue.description}</span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-4 py-4 text-sm text-[#607787]">No issues match.</p>
+                )}
+              </div>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -163,7 +199,7 @@ export default function Overview() {
       {/* <HomeFaq /> */}
 
       <section className="w-full bg-[#EAF1F2]">
-        <div className={`${pagePad} py-14 sm:py-16`}>
+        <div className={`${pagePad} pt-14 pb-28 sm:pt-16 sm:pb-32`}>
           <h2 className="text-center font-display text-4xl tracking-tight sm:text-5xl">Connect with us</h2>
           <div data-tour="channels" className="mt-8 flex items-end justify-center gap-6 border-b border-ink/10 sm:gap-10" role="tablist" aria-label="Contact options">
             {CHANNELS.map((item) => {
@@ -226,40 +262,6 @@ export default function Overview() {
               </>
             ) : null}
           </div>
-        </div>
-      </section>
-
-      <section className="w-full bg-white">
-        <div className={`${pagePad} pt-12 pb-28 sm:pt-14 sm:pb-32`}>
-          <h2 className="text-sm font-semibold">Reach the desk</h2>
-          <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-            {REACH.map((item) => {
-              const Icon = item.icon;
-              const className = "flex h-full items-center justify-between gap-6 rounded-2xl bg-white px-5 py-4 text-sm ring-1 ring-[#102A38]/10 transition hover:ring-[#087E83]/40";
-              const body = (
-                <>
-                  <span className="inline-flex items-center gap-3 text-mute">
-                    <Icon className="size-4 text-ink" />
-                    {item.label}
-                  </span>
-                  <span className="text-right font-medium">{item.value}</span>
-                </>
-              );
-              return (
-                <li key={item.label}>
-                  {item.href.startsWith("mailto:") ? (
-                    <a href={item.href} className={className}>
-                      {body}
-                    </a>
-                  ) : (
-                    <Link to={item.href} className={className}>
-                      {body}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
         </div>
       </section>
 

@@ -44,9 +44,13 @@ doctype_js = {
 
 doc_events = {
     "Service Ticket": {
+        "before_insert": "ticket_system.inbound_email.preserve_support_mail_ticket",
         "validate": "ticket_system.service_ticket.validate",
     },
     "Comment": {
         "after_insert": "ticket_system.ticket_reply.email_customer_reply",
+    },
+    "Communication": {
+        "after_insert": "ticket_system.inbound_email.create_ticket_from_support_mail",
     },
 }

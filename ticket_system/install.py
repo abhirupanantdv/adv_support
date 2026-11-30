@@ -13,6 +13,18 @@ ITSM_CATEGORIES = {
     "Infrastructure": ["Power", "Server Down", "Backup", "Storage"],
 }
 
+ITSM_CATEGORY_DESCRIPTIONS = {
+    "Hardware": "Desktops, laptops, servers, monitors, and other equipment.",
+    "Software": "Installs, licenses, updates, errors, and configuration.",
+    "Network": "Connectivity, Wi-Fi, VPN, cabling, and internet access.",
+    "Application": "Logins, performance, data errors, new requirements, and reports.",
+    "Printer": "Paper jams, print quality, offline printers, toner, and drivers.",
+    "Access": "Password resets, new accounts, permission changes, and locked accounts.",
+    "Email": "Sending, receiving, mailboxes, and spam.",
+    "Security": "Malware, phishing, unauthorized access, and data loss.",
+    "Infrastructure": "Power, servers, backups, and storage.",
+}
+
 
 def after_install():
     """Make /ticket the site home on the host this site already uses."""
@@ -33,9 +45,15 @@ def after_migrate():
 def ensure_itsm_categories():
     if not frappe.db.exists("DocType", "Category") or not frappe.db.exists("DocType", "Sub Category"):
         return
+    has_description = frappe.get_meta("Category").has_field("description")
     for category_name, sub_names in ITSM_CATEGORIES.items():
+        description = ITSM_CATEGORY_DESCRIPTIONS.get(category_name, "") if has_description else ""
         if not frappe.db.exists("Category", category_name):
-            frappe.get_doc({"doctype": "Category", "category_name": category_name}).insert(ignore_permissions=True)
+            frappe.get_doc(
+                {"doctype": "Category", "category_name": category_name, "description": description}
+            ).insert(ignore_permissions=True)
+        elif description and not (frappe.db.get_value("Category", category_name, "description") or "").strip():
+            frappe.db.set_value("Category", category_name, "description", description, update_modified=False)
         for sub_name in sub_names:
             sub_id = f"{category_name}-{sub_name}"
             if frappe.db.exists("Sub Category", sub_id):

@@ -23,7 +23,6 @@ TICKET_FIELDS = [
     "ticket_type",
     "category",
     "sub_category",
-    "service_category",
     "impact",
     "priority",
     "status",
@@ -33,7 +32,6 @@ TICKET_FIELDS = [
     "reported_datetime",
 ]
 
-CATEGORY_FALLBACK = ["Network", "Cabling", "Power", "Application", "Hardware", "Printer", "Software", "Connectivity", "Other"]
 PRIORITY_FALLBACK = ["Critical", "High", "Medium", "Low"]
 TICKET_NAME = re.compile(r"^ST-\d{4}-\d+$")
 FILE_NAME = re.compile(r"^[\w.-]+$")
@@ -69,7 +67,73 @@ def check_app_permission():
 
 
 def _portal_customer():
-    user = frappe.session.user
+    return customer_for_account(frappe.session.user)
+
+
+def account_users(customer):
+    customer = str(customer or "").strip()
+    if not customer:
+        return []
+    names = _doctypes()
+    found = []
+
+    def add(user):
+        user = str(user or "").strip()
+        if not user or user in {"Guest", "Administrator"} or user in found:
+            return
+        if not frappe.db.exists("User", user):
+            user = frappe.db.get_value("User", {"email": user}, "name") or ""
+        if not user or user in found:
+            return
+        if frappe.db.get_value("User", user, "enabled"):
+            found.append(user)
+
+    customer_doctype = names["customer"]
+    if frappe.db.exists("DocType", "Portal User"):
+        for user in frappe.get_all(
+            "Portal User",
+            filters={"parent": customer, "parenttype": customer_doctype},
+            pluck="user",
+            limit_page_length=100,
+        ):
+            add(user)
+
+    contact_doctype = names["contact"]
+    if frappe.db.exists("DocType", "Dynamic Link") and frappe.db.exists("DocType", contact_doctype):
+        contacts = frappe.get_all(
+            "Dynamic Link",
+            filters={"parenttype": contact_doctype, "link_doctype": customer_doctype, "link_name": customer},
+            pluck="parent",
+            limit_page_length=100,
+        )
+        if contacts:
+            for row in frappe.get_all(
+                contact_doctype,
+                filters={"name": ["in", contacts]},
+                fields=["user", "email_id"],
+                limit_page_length=100,
+            ):
+                add(row.user)
+                add(row.email_id)
+
+    if frappe.db.exists("DocType", customer_doctype) and frappe.get_meta(customer_doctype).has_field("email_id"):
+        add(frappe.db.get_value(customer_doctype, customer, "email_id"))
+
+    ticket_doctype = names["ticket"]
+    if frappe.db.exists("DocType", ticket_doctype):
+        meta = frappe.get_meta(ticket_doctype)
+        if meta.has_field("customer") and meta.has_field("contact_email"):
+            for email in frappe.get_all(
+                ticket_doctype,
+                filters={"customer": customer},
+                pluck="contact_email",
+                limit_page_length=200,
+            ):
+                add(email)
+    return found
+
+
+def customer_for_account(user):
     if not user or user == "Guest":
         return ""
     names = _doctypes()
@@ -290,7 +354,6 @@ def get_options():
         "contacts": [],
         "equipment": [],
         "ticketTypes": load("ticket types", lambda: _choice_options(meta, "ticket_type")),
-        "categories": load("categories", lambda: _choice_or_fallback(meta, "service_category", CATEGORY_FALLBACK)),
         "ticketCategories": load("ticket categories", _ticket_categories),
         "subCategories": load("sub categories", _sub_categories),
         "impacts": load("impacts", lambda: _choice_options(meta, "impact")),
@@ -348,7 +411,6 @@ def create_ticket():
     _assign_choice(payload, meta, "ticket_type", data.get("ticketType"), "ticket type")
     category = _assign_master(payload, meta, "category", data.get("category"), "Category", "category")
     _assign_sub_category(payload, meta, category, data.get("subCategory"))
-    _assign_choice(payload, meta, "service_category", data.get("serviceCategory"), "service category")
     _assign_choice(payload, meta, "impact", data.get("impact"), "impact")
     _assign_choice(payload, meta, "priority", data.get("priority"), "priority")
 
@@ -408,14 +470,21 @@ def get_notifications():
     if not user or user == "Guest":
         frappe.throw(_("Sign in to continue."), frappe.PermissionError)
     ticket = _doctypes()["ticket"]
-    rows = frappe.get_list(
+    filters = {"for_user": user, "document_type": ticket, "read": 0}
+    customer = _portal_customer()
+    if customer:
+        names = frappe.get_all(ticket, filters={"customer": customer}, pluck="name", limit_page_length=500)
+        if not names:
+            return {"unread": 0, "notifications": []}
+        filters["document_name"] = ["in", names]
+    rows = frappe.get_all(
         "Notification Log",
-        filters={"for_user": user, "document_type": ticket},
+        filters=filters,
         fields=["name", "title", "description", "document_name", "read", "creation"],
         order_by="creation desc",
         limit_page_length=20,
     )
-    unread = frappe.db.count("Notification Log", {"for_user": user, "document_type": ticket, "read": 0})
+    unread = frappe.db.count("Notification Log", filters)
     return {
         "unread": unread,
         "notifications": [
@@ -503,16 +572,31 @@ def _present_fields(meta, wanted):
     return [field for field in wanted if field in available] or ["name"]
 
 
-def _ticket_categories():
+def _category_rows():
     if not frappe.db.exists("DocType", "Category") or not frappe.has_permission("Category", "read"):
         return []
-    rows = frappe.get_list("Category", fields=["name"], order_by="name asc", limit_page_length=200)
-    return [{"name": row.name, "label": row.name} for row in rows]
+    fields = ["name"]
+    if frappe.get_meta("Category").has_field("description"):
+        fields.append("description")
+    rows = frappe.get_list("Category", fields=fields, order_by="name asc", limit_page_length=200)
+    return [
+        {
+            "name": row.name,
+            "label": row.name,
+            "description": (row.get("description") or "").strip(),
+        }
+        for row in rows
+    ]
+
+
+def _ticket_categories():
+    return _category_rows()
 
 
 def _sub_categories():
     if not frappe.db.exists("DocType", "Sub Category") or not frappe.has_permission("Sub Category", "read"):
         return []
+    descriptions = {row["name"]: row["description"] for row in _category_rows()}
     rows = frappe.get_list(
         "Sub Category",
         fields=["name", "sub_category_name", "category"],
@@ -524,6 +608,7 @@ def _sub_categories():
             "name": row.name,
             "label": row.sub_category_name or row.name,
             "category": row.category or "",
+            "description": descriptions.get(row.category) or "",
         }
         for row in rows
     ]
@@ -721,7 +806,6 @@ def _map_ticket(doc, files, sub_labels=None, comments=None):
         "category": doc.get("category") or "",
         "subCategory": sub_name,
         "subCategoryLabel": sub_labels.get(sub_name) or sub_name,
-        "serviceCategory": doc.get("service_category") or "",
         "impact": doc.get("impact") or "",
         "priority": doc.get("priority") or "",
         "status": doc.get("status") or "",

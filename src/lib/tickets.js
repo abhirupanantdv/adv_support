@@ -212,7 +212,6 @@ export function matchesFilter(ticket, filter, query) {
       ticket.category,
       ticket.subCategory,
       ticket.subCategoryLabel,
-      ticket.serviceCategory,
       ticket.impact,
       ticket.priority,
       ticket.erpStatus,

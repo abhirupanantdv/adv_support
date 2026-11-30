@@ -26,7 +26,6 @@ const EMPTY = {
   category: "",
   subCategory: "",
   impact: "",
-  serviceCategory: "",
   priority: "Medium",
   subject: "",
   description: "",
@@ -64,6 +63,13 @@ export default function NewTicketForm() {
         if (cancelled) return;
         const customers = asList(data?.customers);
         const priorities = asList(data?.priorities);
+        const ticketCategories = asOptions(data?.ticketCategories);
+        const subCategories = asOptions(data?.subCategories);
+        const requested = new URLSearchParams(window.location.search);
+        const category = requested.get("category") || "";
+        const issue = requested.get("issue") || "";
+        const categoryOk = ticketCategories.some((item) => item.name === category);
+        const issueOk = subCategories.some((item) => item.name === issue && item.category === category);
         setOptions({
           ...data,
           customers,
@@ -71,9 +77,8 @@ export default function NewTicketForm() {
           contacts: asList(data?.contacts),
           equipment: asList(data?.equipment),
           ticketTypes: asList(data?.ticketTypes),
-          categories: asList(data?.categories),
-          ticketCategories: asOptions(data?.ticketCategories),
-          subCategories: asOptions(data?.subCategories),
+          ticketCategories,
+          subCategories,
           impacts: asList(data?.impacts),
           priorities,
           statuses: asList(data?.statuses),
@@ -81,6 +86,7 @@ export default function NewTicketForm() {
         setForm((current) => ({
           ...current,
           priority: priorities.includes("Medium") ? "Medium" : priorities[0] || "",
+          ...(categoryOk ? { category, subCategory: issueOk ? issue : current.subCategory } : {}),
         }));
         if (data?.warnings) setErrors((current) => ({ ...current, form: data.warnings }));
       })
@@ -213,7 +219,6 @@ export default function NewTicketForm() {
               <SelectField label="Category" id="category" value={form.category} onChange={(value) => setField("category", value)} options={options?.ticketCategories || []} placeholder="No category" />
               <SelectField label="Sub Category" id="sub-category" value={form.subCategory} onChange={(value) => setField("subCategory", value)} options={(options?.subCategories || []).filter((item) => item.category === form.category)} placeholder={form.category ? "No sub category" : "Choose a category first"} disabled={!form.category} />
               <SelectField label="Impact" id="impact" value={form.impact} onChange={(value) => setField("impact", value)} choices={options?.impacts || []} placeholder="No impact" />
-              <SelectField label="Service Category" id="service-category" data-tour="field-category" value={form.serviceCategory} onChange={(value) => setField("serviceCategory", value)} choices={options?.categories || []} placeholder="No category" />
               <SelectField label="Priority" id="priority" data-tour="field-priority" value={form.priority} onChange={(value) => setField("priority", value)} choices={options?.priorities || []} placeholder="No priority" />
             </div>
           </FormSection>

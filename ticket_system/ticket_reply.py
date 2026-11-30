@@ -7,18 +7,32 @@ def email_customer_reply(doc, method=None):
 	if not doc.reference_doctype or not doc.reference_name:
 		return
 	try:
-		if frappe.flags.get("skip_ticket_reply_email"):
-			_notify_desk(doc)
+		ticket = _ticket_row(doc.reference_doctype, doc.reference_name)
+		if not ticket:
+			return
+		if _from_account(doc, ticket):
+			_notify_desk(doc, ticket)
 		else:
-			_notify_customer(doc)
+			_notify_customer(doc, ticket)
 	except Exception:
 		frappe.log_error(title="Service ticket reply email", message=frappe.get_traceback())
 
 
-def _notify_customer(doc):
-	ticket = _ticket_row(doc.reference_doctype, doc.reference_name)
-	if not ticket:
-		return
+def _from_account(doc, ticket):
+	from ticket_system.api import account_users
+
+	users = set(account_users(ticket.get("customer")))
+	if not users:
+		return False
+	owner = str(doc.owner or "").strip()
+	emailed = str(doc.comment_email or "").strip()
+	if owner in users or emailed in users:
+		return True
+	mapped = _user_by_email(emailed)
+	return bool(mapped and mapped in users)
+
+
+def _notify_customer(doc, ticket):
 	recipient = str(ticket.get("contact_email") or "").strip()
 	if "@" in recipient:
 		title = _title(ticket)
@@ -30,20 +44,24 @@ def _notify_customer(doc):
 			reference_name=ticket.name,
 			delayed=True,
 		)
-	user = _user_by_email(recipient)
-	_notify(
-		user,
-		doc,
-		ticket.name,
-		f"Service management replied on {ticket.name}",
-		_snippet(doc.content),
-	)
+	from ticket_system.api import account_users
+
+	targets = account_users(ticket.get("customer"))
+	if not targets:
+		user = _user_by_email(recipient)
+		targets = [user] if user else []
+	text = _snippet(doc.content)
+	for user in targets:
+		_notify(
+			user,
+			doc,
+			ticket.name,
+			f"Service management replied on {ticket.name}",
+			text,
+		)
 
 
-def _notify_desk(doc):
-	ticket = _ticket_row(doc.reference_doctype, doc.reference_name)
-	if not ticket:
-		return
+def _notify_desk(doc, ticket):
 	author = str(doc.owner or "").strip()
 	users = _desk_users(ticket, author)
 	if not users:
@@ -126,7 +144,7 @@ def _ticket_row(ticket_doctype, name):
 		return None
 	meta = frappe.get_meta(ticket_doctype)
 	fields = ["name", "owner"]
-	for field in ("subject", "contact_email", "assigned_to", "assigned_technician"):
+	for field in ("subject", "customer", "contact_email", "assigned_to", "assigned_technician"):
 		if meta.has_field(field):
 			fields.append(field)
 	return frappe.db.get_value(ticket_doctype, name, fields, as_dict=True)
