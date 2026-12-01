@@ -1,6 +1,6 @@
 # Ticket System
 
-AnantDV support tickets as an installable app for Frappe / ERPNext v16. It reads and writes the Service Ticket records already on the site. The browser stays on the site's current host.
+AnantDV support tickets as an installable app for Frappe / ERPNext v15 and v16. It reads and writes the Service Ticket records already on the site. The browser stays on the site's current host.
 
 After installation:
 

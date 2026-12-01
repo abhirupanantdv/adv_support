@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import frappe
 
 from ticket_system.portal_customer import ensure_customers_for_customer_role
@@ -34,6 +37,7 @@ def after_install():
     _set_single("Portal Settings", "default_portal_home", "ticket")
     _set_single("System Settings", "default_app", "ticket_system")
     ensure_itsm_categories()
+    sync_service_ticket_customizations()
     frappe.clear_cache()
     from frappe.website.utils import clear_cache
 
@@ -42,7 +46,53 @@ def after_install():
 
 def after_migrate():
     ensure_itsm_categories()
+    sync_service_ticket_customizations()
     ensure_customers_for_customer_role()
+
+
+def sync_service_ticket_customizations():
+    """Apply Service Ticket custom fields and property setters if Service Ticket exists."""
+    if not frappe.db.exists("DocType", "Service Ticket"):
+        return
+    fixtures_dir = Path(__file__).resolve().parent / "fixtures"
+    cf_meta = frappe.get_meta("Custom Field")
+    ps_meta = frappe.get_meta("Property Setter")
+    for filename in ("custom_field.json", "property_setter.json"):
+        path = fixtures_dir / filename
+        if not path.exists():
+            continue
+        records = json.loads(path.read_text(encoding="utf-8"))
+        for record in records:
+            doctype = record.get("doctype")
+            name = record.get("name")
+            if not doctype or not name:
+                continue
+            if doctype == "Custom Field":
+                dt = record.get("dt")
+                fieldname = record.get("fieldname")
+                if not dt or not fieldname or not frappe.db.exists("DocType", dt):
+                    continue
+                if frappe.db.exists("Custom Field", {"dt": dt, "fieldname": fieldname}):
+                    continue
+                payload = {
+                    k: v
+                    for k, v in record.items()
+                    if k == "doctype" or (k != "name" and cf_meta.has_field(k))
+                }
+                frappe.get_doc(payload).insert(ignore_permissions=True)
+            elif doctype == "Property Setter":
+                doc_type = record.get("doc_type")
+                if not doc_type or not frappe.db.exists("DocType", doc_type):
+                    continue
+                if frappe.db.exists("Property Setter", name):
+                    continue
+                payload = {
+                    k: v
+                    for k, v in record.items()
+                    if k == "doctype" or (k != "name" and ps_meta.has_field(k))
+                }
+                frappe.get_doc(payload).insert(ignore_permissions=True)
+    frappe.db.commit()
 
 
 def ensure_itsm_categories():
