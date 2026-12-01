@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-08-20 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "charge_type",
+  "service_charge",
+  "item_code",
+  "description",
+  "quantity",
+  "rate",
+  "amount",
+  "covered",
+  "coverage_source",
+  "billable",
+  "billable_amount",
+  "source_type",
+  "source_document",
+  "rental_billing_reference",
+  "rental_billed",
+  "manually_added",
+  "remarks"
+ ],
+ "fields": [
+  {
+   "fieldname": "charge_type",
+   "fieldtype": "Select",
+   "label": "Charge Type",
+   "options": "Labour\nPart\nCallout\nTravel\nMileage\nInstallation\nRemote Support\nEmergency\nAfter Hours\nAccommodation\nFood\nAirfare\nFreight\nOther"
+  },
+  {
+   "fieldname": "service_charge",
+   "fieldtype": "Link",
+   "label": "Service Charge",
+   "options": "Service Charge"
+  },
+  {
+   "fieldname": "item_code",
+   "fieldtype": "Link",
+   "label": "Item Code",
+   "options": "Item"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "quantity",
+   "fieldtype": "Float",
+   "label": "Quantity",
+   "default": "1"
+  },
+  {
+   "fieldname": "rate",
+   "fieldtype": "Currency",
+   "label": "Rate"
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount"
+  },
+  {
+   "fieldname": "covered",
+   "fieldtype": "Check",
+   "label": "Covered"
+  },
+  {
+   "fieldname": "coverage_source",
+   "fieldtype": "Data",
+   "label": "Coverage Source"
+  },
+  {
+   "fieldname": "billable",
+   "fieldtype": "Check",
+   "label": "Billable"
+  },
+  {
+   "fieldname": "billable_amount",
+   "fieldtype": "Currency",
+   "label": "Billable Amount"
+  },
+  {
+   "fieldname": "source_type",
+   "fieldtype": "Data",
+   "label": "Source Type"
+  },
+  {
+   "fieldname": "source_document",
+   "fieldtype": "Data",
+   "label": "Source Document"
+  },
+  {"fieldname": "rental_billing_reference", "fieldtype": "Link", "label": "Rental Billing Reference", "options": "Rental Billing Reference", "read_only": 1},
+  {"default": "0", "fieldname": "rental_billed", "fieldtype": "Check", "label": "Rental Billed", "read_only": 1},
+  {
+   "fieldname": "manually_added",
+   "fieldtype": "Check",
+   "label": "Manually Added"
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
+  }
+ ],
+ "istable": 1,
+ "modified": "2026-08-20 00:00:00.000000",
+ "module": "Field Service",
+ "name": "Service Job Charge",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

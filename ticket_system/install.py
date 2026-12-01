@@ -3,6 +3,7 @@ from pathlib import Path
 
 import frappe
 
+from ticket_system import itsm_install
 from ticket_system.portal_customer import ensure_customers_for_customer_role
 
 # Standard ITSM classification for Service Ticket.
@@ -32,7 +33,8 @@ ITSM_CATEGORY_DESCRIPTIONS = {
 
 
 def after_install():
-    """Initialize ITSM categories and Service Ticket customizations."""
+    """Initialize ITSM modules, categories, and Service Ticket customizations."""
+    itsm_install.after_install()
     ensure_itsm_categories()
     sync_service_ticket_customizations()
     frappe.clear_cache()
@@ -42,6 +44,7 @@ def after_install():
 
 
 def after_migrate():
+    itsm_install.after_migrate()
     ensure_itsm_categories()
     sync_service_ticket_customizations()
     ensure_customers_for_customer_role()

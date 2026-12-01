@@ -24,5 +24,179 @@
     "in_standard_filter": 1,
     "module": "Ticket System",
     "name": "Service Ticket-sub_category"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "service_warehouse",
+    "label": "Service Warehouse",
+    "fieldtype": "Link",
+    "options": "Warehouse",
+    "insert_after": "department",
+    "description": "Optional warehouse carried by this technician for service stock.",
+    "module": "IT Service Management",
+    "name": "Employee-service_warehouse"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "is_service_technician",
+    "label": "Is Service Technician",
+    "fieldtype": "Check",
+    "insert_after": "department",
+    "module": "IT Service Management",
+    "name": "Employee-is_service_technician",
+    "default": "0"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "service_team",
+    "label": "Service Team",
+    "fieldtype": "Link",
+    "insert_after": "service_warehouse",
+    "module": "IT Service Management",
+    "name": "Employee-service_team",
+    "options": "Service Team"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "technician_level",
+    "label": "Technician Level",
+    "fieldtype": "Select",
+    "insert_after": "service_warehouse",
+    "module": "IT Service Management",
+    "name": "Employee-technician_level",
+    "options": "\nJunior\nEngineer\nSenior Engineer\nSpecialist"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "service_zone",
+    "label": "Service Zone",
+    "fieldtype": "Link",
+    "insert_after": "service_warehouse",
+    "module": "IT Service Management",
+    "name": "Employee-service_zone",
+    "options": "Service Zone"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "hourly_internal_cost",
+    "label": "Hourly Internal Cost",
+    "fieldtype": "Currency",
+    "insert_after": "service_warehouse",
+    "module": "IT Service Management",
+    "name": "Employee-hourly_internal_cost"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Employee",
+    "fieldname": "available_for_assignment",
+    "label": "Available for Assignment",
+    "fieldtype": "Check",
+    "insert_after": "service_warehouse",
+    "module": "IT Service Management",
+    "name": "Employee-available_for_assignment",
+    "default": "1"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Quotation",
+    "fieldname": "custom_service_job",
+    "label": "Service Job",
+    "fieldtype": "Link",
+    "options": "Service Job",
+    "insert_after": "party_name",
+    "module": "IT Service Management",
+    "name": "Quotation-custom_service_job"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Quotation",
+    "fieldname": "custom_customer_equipment",
+    "label": "Customer Equipment",
+    "fieldtype": "Link",
+    "options": "Customer Equipment",
+    "insert_after": "custom_service_job",
+    "module": "IT Service Management",
+    "name": "Quotation-custom_customer_equipment"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_rental_contract",
+    "label": "Rental Contract",
+    "fieldtype": "Link",
+    "options": "Rental Contract",
+    "insert_after": "customer",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_rental_contract"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_rental_billing_run",
+    "label": "Rental Billing Run",
+    "fieldtype": "Link",
+    "options": "Rental Billing Run",
+    "insert_after": "custom_rental_contract",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_rental_billing_run"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_service_billing_batch",
+    "label": "Service Billing Batch",
+    "fieldtype": "Link",
+    "options": "Service Billing Batch",
+    "insert_after": "custom_rental_billing_run",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_service_billing_batch"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_service_job",
+    "label": "Service Job",
+    "fieldtype": "Link",
+    "options": "Service Job",
+    "insert_after": "custom_service_billing_batch",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_service_job"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_customer_equipment",
+    "label": "Customer Equipment",
+    "fieldtype": "Link",
+    "options": "Customer Equipment",
+    "insert_after": "custom_service_job",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_customer_equipment"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_billing_period_from",
+    "label": "Billing Period From",
+    "fieldtype": "Date",
+    "insert_after": "custom_customer_equipment",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_billing_period_from"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Sales Invoice",
+    "fieldname": "custom_billing_period_to",
+    "label": "Billing Period To",
+    "fieldtype": "Date",
+    "insert_after": "custom_billing_period_from",
+    "module": "IT Service Management",
+    "name": "Sales Invoice-custom_billing_period_to"
   }
 ]

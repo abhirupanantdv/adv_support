@@ -7,7 +7,7 @@ import { defineConfig, loadEnv, transformWithEsbuild } from "vite";
 import { erpApi } from "./server/erp.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const ticketDir = path.resolve(root, "ticket_system/public/ticket");
+const ticketDir = path.resolve(root, "../ticket_system/public/ticket");
 
 function jsxInJs() {
   return {
@@ -34,7 +34,7 @@ function frappePage() {
         "<!-- csrf_token -->",
         "<meta name=\"csrf-token\" content=\"{{ csrf_token }}\">\n    <script>window.csrf_token = document.querySelector('meta[name=\"csrf-token\"]').content;</script>",
       );
-      const www = path.resolve(root, "ticket_system/www");
+      const www = path.resolve(root, "../ticket_system/www");
       fs.mkdirSync(www, { recursive: true });
       fs.writeFileSync(path.join(www, "ticket.html"), page);
     },

@@ -1,0 +1,25 @@
+{
+ "add_total_row": 0,
+ "creation": "2026-08-20 00:00:00.000000",
+ "disable_prepared_report": 0,
+ "doctype": "Report",
+ "idx": 0,
+ "is_standard": "Yes",
+ "modified": "2026-08-20 00:00:00.000000",
+ "module": "Service Operations",
+ "name": "Open Service Tickets",
+ "owner": "Administrator",
+ "prepared_report": 0,
+ "ref_doctype": "Service Ticket",
+ "report_name": "Open Service Tickets",
+ "report_type": "Script Report",
+ "roles": [
+  {"role": "Service Manager"},
+  {"role": "Service Dispatcher"},
+  {"role": "Service Technician"},
+  {"role": "Service Billing User"},
+  {"role": "IT Service Analyst"},
+  {"role": "IT Service Executive"},
+  {"role": "Service Auditor"}
+ ]
+}

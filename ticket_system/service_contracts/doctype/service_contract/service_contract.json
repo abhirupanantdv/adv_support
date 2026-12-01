@@ -1,0 +1,227 @@
+{
+  "actions": [],
+  "allow_rename": 1,
+  "autoname": "naming_series:",
+  "creation": "2026-08-20 00:00:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "naming_series",
+    "customer",
+    "company",
+    "contract_type",
+    "service_plan",
+    "start_date",
+    "end_date",
+    "contract_status",
+    "previous_service_contract",
+    "renewal_opportunity",
+    "billing_section",
+    "billing_method",
+    "billing_amount",
+    "subscription",
+    "sales_invoice",
+    "auto_create_subscription",
+    "sla_section",
+    "override_sla_rules",
+    "coverage_section",
+    "covered_equipment",
+    "entitlements"
+  ],
+  "fields": [
+    {
+      "default": "AMC-.YYYY.-.#####",
+      "fieldname": "naming_series",
+      "fieldtype": "Select",
+      "label": "Naming Series",
+      "options": "AMC-.YYYY.-.#####\nMSC-.YYYY.-.#####",
+      "reqd": 1
+    },
+    {
+      "fieldname": "customer",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Customer",
+      "options": "Customer",
+      "reqd": 1
+    },
+    {
+      "fieldname": "company",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Company",
+      "options": "Company",
+      "reqd": 1
+    },
+    {
+      "fieldname": "contract_type",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Contract Type",
+      "options": "AMC\nManaged Support\nRemote Support\nPreventive Maintenance\nRental Support",
+      "reqd": 1
+    },
+    {
+      "fieldname": "service_plan",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Service Plan",
+      "options": "Service Plan",
+      "reqd": 1
+    },
+    {
+      "fieldname": "start_date",
+      "fieldtype": "Date",
+      "in_list_view": 1,
+      "label": "Start Date",
+      "reqd": 1
+    },
+    {
+      "fieldname": "end_date",
+      "fieldtype": "Date",
+      "in_list_view": 1,
+      "label": "End Date",
+      "reqd": 1
+    },
+    {
+      "default": "Draft",
+      "fieldname": "contract_status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Contract Status",
+      "options": "Draft\nActive\nExpiring\nExpired\nSuspended\nCancelled",
+      "reqd": 1
+    },
+    {
+      "fieldname": "previous_service_contract",
+      "fieldtype": "Link",
+      "label": "Previous Service Contract",
+      "options": "Service Contract",
+      "read_only": 1
+    },
+    {
+      "fieldname": "renewal_opportunity",
+      "fieldtype": "Link",
+      "label": "Renewal Opportunity",
+      "options": "Contract Renewal Opportunity",
+      "read_only": 1
+    },
+    {
+      "fieldname": "billing_section",
+      "fieldtype": "Section Break",
+      "label": "Billing"
+    },
+    {
+      "fieldname": "billing_method",
+      "fieldtype": "Select",
+      "label": "Billing Method",
+      "options": "Annual\nQuarterly\nMonthly\nOne-Time"
+    },
+    {
+      "fieldname": "billing_amount",
+      "fieldtype": "Currency",
+      "label": "Billing Amount"
+    },
+    {
+      "fieldname": "subscription",
+      "fieldtype": "Link",
+      "label": "Subscription",
+      "options": "Subscription"
+    },
+    {
+      "fieldname": "sales_invoice",
+      "fieldtype": "Link",
+      "label": "Sales Invoice",
+      "options": "Sales Invoice"
+    },
+    {
+      "fieldname": "auto_create_subscription",
+      "fieldtype": "Check",
+      "label": "Auto Create Subscription"
+    },
+    {
+      "fieldname": "sla_section",
+      "fieldtype": "Section Break",
+      "label": "SLA"
+    },
+    {
+      "fieldname": "override_sla_rules",
+      "fieldtype": "Check",
+      "label": "Override SLA Rules"
+    },
+    {
+      "fieldname": "coverage_section",
+      "fieldtype": "Section Break",
+      "label": "Coverage"
+    },
+    {
+      "fieldname": "covered_equipment",
+      "fieldtype": "Table",
+      "label": "Covered Equipment",
+      "options": "Service Contract Equipment"
+    },
+    {
+      "fieldname": "entitlements",
+      "fieldtype": "Table",
+      "label": "Entitlements",
+      "options": "Service Contract Entitlement"
+    }
+  ],
+  "modified": "2026-08-20 00:00:00.000000",
+  "module": "Service Contracts",
+  "name": "Service Contract",
+  "permissions": [
+    {
+      "role": "Service Manager",
+      "read": 1,
+      "report": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "submit": 1
+    },
+    {
+      "role": "Service Contract Manager",
+      "read": 1,
+      "report": 1,
+      "write": 1,
+      "create": 1,
+      "delete": 1,
+      "submit": 1
+    },
+    {
+      "role": "Service Dispatcher",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "Service Technician",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "Service Billing User",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "Service Auditor",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "IT Service Analyst",
+      "read": 1,
+      "report": 1
+    },
+    {
+      "role": "IT Service Executive",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "search_fields": "customer,service_plan,contract_status",
+  "sort_field": "modified",
+  "sort_order": "DESC",
+  "track_changes": 1
+}

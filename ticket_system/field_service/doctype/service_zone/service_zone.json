@@ -1,0 +1,234 @@
+{
+ "allow_rename": 1,
+ "autoname": "field:zone_name",
+ "creation": "2026-08-20 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "basic_information_section",
+  "zone_name",
+  "active",
+  "requires_customer_po",
+  "visit_travel_charges_section",
+  "default_callout_charge",
+  "callout_charge_basis",
+  "default_travel_charge",
+  "travel_charge_basis",
+  "per_km_charge",
+  "visit_travel_charges_column",
+  "default_installation_charge",
+  "installation_charge_basis",
+  "default_travel_time",
+  "field_allowances_section",
+  "food_billing_method",
+  "food_allowance",
+  "food_charge_basis",
+  "field_allowances_column",
+  "accommodation_billing_method",
+  "accommodation_allowance",
+  "accommodation_charge_basis",
+  "air_travel_section",
+  "airfare_billing_method",
+  "airfare_fixed_charge",
+  "legacy_fields_section",
+  "accommodation_charge",
+  "airfare_actual"
+ ],
+ "fields": [
+  {
+   "fieldname": "basic_information_section",
+   "fieldtype": "Section Break",
+   "label": "Basic Information"
+  },
+  {
+   "fieldname": "zone_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Zone Name",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Active"
+  },
+  {
+   "default": "0",
+   "fieldname": "requires_customer_po",
+   "fieldtype": "Check",
+   "label": "Requires Customer PO"
+  },
+  {
+   "fieldname": "visit_travel_charges_section",
+   "fieldtype": "Section Break",
+   "label": "Visit & Travel Charges"
+  },
+  {
+   "fieldname": "default_callout_charge",
+   "fieldtype": "Currency",
+   "label": "Default Callout Charge"
+  },
+  {
+   "default": "Per Visit",
+   "fieldname": "callout_charge_basis",
+   "fieldtype": "Select",
+   "label": "Callout Charge Basis",
+   "options": "Per Visit\nPer Job"
+  },
+  {
+   "fieldname": "default_travel_charge",
+   "fieldtype": "Currency",
+   "label": "Default Travel Charge"
+  },
+  {
+   "default": "Per Trip",
+   "fieldname": "travel_charge_basis",
+   "fieldtype": "Select",
+   "label": "Travel Charge Basis",
+   "options": "Per Trip\nPer Job\nPer Technician"
+  },
+  {
+   "fieldname": "per_km_charge",
+   "fieldtype": "Currency",
+   "label": "Per KM Charge"
+  },
+  {
+   "fieldname": "visit_travel_charges_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "default_installation_charge",
+   "fieldtype": "Currency",
+   "label": "Default Installation Charge"
+  },
+  {
+   "default": "Per Installation",
+   "fieldname": "installation_charge_basis",
+   "fieldtype": "Select",
+   "label": "Installation Charge Basis",
+   "options": "Per Installation\nPer Equipment\nPer Job"
+  },
+  {
+   "fieldname": "default_travel_time",
+   "fieldtype": "Duration",
+   "label": "Default Travel Time"
+  },
+  {
+   "fieldname": "field_allowances_section",
+   "fieldtype": "Section Break",
+   "label": "Field Allowances"
+  },
+  {
+   "default": "Fixed Allowance",
+   "fieldname": "food_billing_method",
+   "fieldtype": "Select",
+   "label": "Food Billing Method",
+   "options": "Fixed Allowance\nActual Cost\nNot Chargeable"
+  },
+  {
+   "depends_on": "eval:doc.food_billing_method == 'Fixed Allowance'",
+   "fieldname": "food_allowance",
+   "fieldtype": "Currency",
+   "label": "Food Allowance"
+  },
+  {
+   "default": "Per Technician / Day",
+   "depends_on": "eval:doc.food_billing_method == 'Fixed Allowance'",
+   "fieldname": "food_charge_basis",
+   "fieldtype": "Select",
+   "label": "Food Charge Basis",
+   "options": "Per Technician / Day\nPer Day\nPer Job"
+  },
+  {
+   "fieldname": "field_allowances_column",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Fixed Allowance",
+   "fieldname": "accommodation_billing_method",
+   "fieldtype": "Select",
+   "label": "Accommodation Billing Method",
+   "options": "Fixed Allowance\nActual Cost\nNot Chargeable"
+  },
+  {
+   "depends_on": "eval:doc.accommodation_billing_method == 'Fixed Allowance'",
+   "fieldname": "accommodation_allowance",
+   "fieldtype": "Currency",
+   "label": "Accommodation Allowance"
+  },
+  {
+   "default": "Per Technician / Night",
+   "depends_on": "eval:doc.accommodation_billing_method == 'Fixed Allowance'",
+   "fieldname": "accommodation_charge_basis",
+   "fieldtype": "Select",
+   "label": "Accommodation Charge Basis",
+   "options": "Per Technician / Night\nPer Night\nPer Job"
+  },
+  {
+   "fieldname": "air_travel_section",
+   "fieldtype": "Section Break",
+   "label": "Air Travel"
+  },
+  {
+   "default": "Actual Cost",
+   "fieldname": "airfare_billing_method",
+   "fieldtype": "Select",
+   "label": "Airfare Billing Method",
+   "options": "Actual Cost\nFixed Charge\nNot Chargeable"
+  },
+  {
+   "depends_on": "eval:doc.airfare_billing_method == 'Fixed Charge'",
+   "fieldname": "airfare_fixed_charge",
+   "fieldtype": "Currency",
+   "label": "Airfare Fixed Charge"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "legacy_fields_section",
+   "fieldtype": "Section Break",
+   "hidden": 1,
+   "label": "Legacy Fields"
+  },
+  {
+   "fieldname": "accommodation_charge",
+   "fieldtype": "Currency",
+   "hidden": 1,
+   "label": "Accommodation Charge"
+  },
+  {
+   "fieldname": "airfare_actual",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Airfare Actual"
+  }
+ ],
+ "modified": "2026-08-20 00:00:00.000000",
+ "module": "Field Service",
+ "name": "Service Zone",
+ "permissions": [
+  {
+   "role": "Service Manager",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Service Dispatcher",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Service Technician",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

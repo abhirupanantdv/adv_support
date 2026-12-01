@@ -24,7 +24,7 @@ bench restart
 Rebuild the browser assets after frontend changes, then restart:
 
 ```bash
-npm run build
+cd frontend && npm run build
 bench --site <existing-site> clear-cache
 bench restart
 ```
