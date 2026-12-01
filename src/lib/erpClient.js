@@ -129,19 +129,20 @@ export async function markNotificationRead(name) {
   );
 }
 
-export async function postReply(id, message) {
+export async function postReply(id, message, images = []) {
+  const payload = { message, images };
   if (ON_SITE) {
     return siteCall("reply_ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket: id, message }),
+      body: JSON.stringify({ ticket: id, ...payload }),
     });
   }
   return readJson(
     await fetch(`/api/erp/tickets/${encodeURIComponent(id)}/reply`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify(payload),
     }),
   );
 }

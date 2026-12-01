@@ -2,4 +2,211 @@ frappe.ui.form.on("Service Ticket", {
 	category(frm) {
 		frm.set_value("sub_category", "");
 	},
+	refresh(frm) {
+		setup_comment_media(frm);
+	},
 });
+
+const PHOTO_LIMIT = 10 * 1024 * 1024;
+const VIDEO_LIMIT = 25 * 1024 * 1024;
+const MAX_MEDIA = 4;
+
+function setup_comment_media(frm) {
+	const box = frm.comment_box;
+	if (!box || frm.is_new() || !box.comment_wrapper || box._ticket_media) return;
+	box._ticket_media = [];
+
+	const header = box.comment_wrapper.find(".comment-input-header");
+	header.css({ display: "flex", "align-items": "center", "justify-content": "space-between", gap: "8px" });
+	const add = $(`
+		<button type="button" class="btn btn-xs btn-default">
+			${__("Add media")}
+		</button>
+	`);
+	const input = $(`
+		<input type="file" class="hidden" multiple
+			accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/heic,image/heif,video/mp4,video/webm,video/quicktime,video/ogg">
+	`);
+	header.append(add).append(input);
+
+	const preview = $(`<div class="ticket-comment-media" style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0 48px;"></div>`);
+	box.comment_wrapper.find(".comment-input-container").after(preview);
+
+	add.on("click", () => input.trigger("click"));
+	input.on("change", () => {
+		take_media(box, input[0].files, preview);
+		input.val("");
+	});
+
+	const update = box.update_state.bind(box);
+	box.update_state = () => {
+		update();
+		if (box._ticket_media.length) box.button.removeClass("hidden").addClass("btn-primary");
+	};
+
+	const original = box.on_submit;
+	box.on_submit = (comment) => submit_comment(frm, box, preview, comment, original);
+}
+
+function take_media(box, list, preview) {
+	const problems = [];
+	Array.from(list || []).forEach((file) => {
+		if (box._ticket_media.length >= MAX_MEDIA) {
+			problems.push(__("You can add up to {0} files.", [MAX_MEDIA]));
+			return;
+		}
+		const kind = media_kind(file);
+		if (!kind) {
+			problems.push(__("{0} is not a photo or a video.", [file.name || __("That file")]));
+			return;
+		}
+		if (!file.size) {
+			problems.push(__("That file did not come through. Choose it again."));
+			return;
+		}
+		const limit = kind === "video" ? VIDEO_LIMIT : PHOTO_LIMIT;
+		if (file.size > limit) {
+			problems.push(
+				kind === "video"
+					? __("{0} must be under 25 MB.", [file.name])
+					: __("{0} must be under 10 MB.", [file.name])
+			);
+			return;
+		}
+		box._ticket_media.push({
+			id: frappe.utils.get_random(8),
+			file,
+			kind,
+			url: URL.createObjectURL(file),
+		});
+	});
+	render_media(box, preview);
+	box.update_state();
+	if (problems.length) frappe.msgprint({ message: problems[0], indicator: "orange" });
+}
+
+function render_media(box, preview) {
+	preview.empty();
+	box._ticket_media.forEach((item) => {
+		const node = $(`<div style="position:relative;"></div>`);
+		if (item.kind === "video") {
+			node.append(
+				`<video src="${item.url}" muted style="width:72px;height:72px;object-fit:cover;border-radius:8px;background:#111;"></video>`
+			);
+		} else {
+			node.append(
+				`<img src="${item.url}" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px;">`
+			);
+		}
+		const remove = $(
+			`<button type="button" class="btn btn-xs btn-secondary" style="position:absolute;top:-6px;right:-6px;line-height:1;">×</button>`
+		);
+		remove.on("click", () => {
+			URL.revokeObjectURL(item.url);
+			box._ticket_media = box._ticket_media.filter((entry) => entry.id !== item.id);
+			render_media(box, preview);
+			box.update_state();
+		});
+		node.append(remove);
+		preview.append(node);
+	});
+}
+
+function submit_comment(frm, box, preview, comment, original) {
+	const files = box._ticket_media.slice();
+	const text = strip_html(comment || "").trim();
+	if (!text && !files.length && !(comment || "").includes("img")) return;
+	if (!files.length) return original(comment);
+
+	box.disable();
+	upload_media(frm, files)
+		.then((html) =>
+			frappe.xcall("frappe.desk.form.utils.add_comment", {
+				reference_doctype: frm.doctype,
+				reference_name: frm.docname,
+				content: `${comment || ""}${html}`,
+				comment_email: frappe.session.user,
+				comment_by: frappe.session.user_fullname,
+			})
+		)
+		.then(() => {
+			files.forEach((item) => URL.revokeObjectURL(item.url));
+			box._ticket_media = [];
+			render_media(box, preview);
+			box.set_value("");
+			frappe.utils.play_sound("click");
+		})
+		.catch((error) => {
+			frappe.msgprint({ message: error?.message || __("Could not add the media."), indicator: "red" });
+		})
+		.finally(() => box.enable());
+}
+
+function upload_media(frm, files) {
+	return files.reduce(
+		(chain, item) => chain.then((html) => upload_one(frm, item.file).then((doc) => html + media_markup(doc, item))),
+		Promise.resolve("")
+	);
+}
+
+function upload_one(frm, file) {
+	return new Promise((resolve, reject) => {
+		const data = new FormData();
+		data.append("file", file, file.name);
+		data.append("is_private", "1");
+		data.append("folder", "Home/Attachments");
+		data.append("doctype", frm.doctype);
+		data.append("docname", frm.docname);
+		const xhr = new XMLHttpRequest();
+		xhr.open("POST", "/api/method/upload_file", true);
+		xhr.setRequestHeader("Accept", "application/json");
+		xhr.setRequestHeader("X-Frappe-CSRF-Token", frappe.csrf_token);
+		xhr.onload = () => {
+			let body = {};
+			try {
+				body = JSON.parse(xhr.responseText || "{}");
+			} catch (error) {
+				reject(new Error(__("Could not add the media.")));
+				return;
+			}
+			if (xhr.status >= 400 || body.exc || body.exception) {
+				reject(new Error(server_error(body) || __("Could not add the media.")));
+				return;
+			}
+			resolve(body.message || {});
+		};
+		xhr.onerror = () => reject(new Error(__("Could not add the media.")));
+		xhr.send(data);
+	});
+}
+
+function media_markup(doc, item) {
+	const url = frappe.utils.escape_html(doc.file_url || "");
+	const name = frappe.utils.escape_html(doc.file_name || item.file.name || "Media");
+	if (!url.startsWith("/")) throw new Error(__("Could not add the media."));
+	if (item.kind === "video") return `<p><video src="${url}" controls></video></p>`;
+	return `<p><img src="${url}" alt="${name}"></p>`;
+}
+
+function media_kind(file) {
+	const type = String(file.type || "").toLowerCase();
+	const name = String(file.name || "").toLowerCase();
+	if (type === "image/svg+xml" || name.endsWith(".svg")) return "";
+	if (type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(name)) return "image";
+	if (type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg|3gp)$/.test(name)) return "video";
+	return "";
+}
+
+function server_error(body) {
+	try {
+		return JSON.parse(body._server_messages || "[]")
+			.map((item) => {
+				const parsed = typeof item === "string" ? JSON.parse(item) : item;
+				return strip_html(parsed.message || "");
+			})
+			.filter(Boolean)
+			.join(" ");
+	} catch (error) {
+		return "";
+	}
+}

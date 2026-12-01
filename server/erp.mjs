@@ -517,7 +517,7 @@ async function route(env, req, res, requestUrl) {
     const body = await erp(env, "/api/method/ticket_system.api.reply_ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket: name, message: input.message || "" }),
+      body: JSON.stringify({ ticket: name, message: input.message || "", images: input.images || [] }),
     });
     send(res, 200, body.message ?? body);
     return;
@@ -694,7 +694,7 @@ async function loadTicketFiles(env, name) {
     const filters = [["attached_to_doctype", "=", names.ticket]];
     if (name) filters.push(["attached_to_name", "=", name]);
     const rows = await erpList(env, names.file, {
-      fields: ["name", "file_name", "attached_to_name"],
+      fields: ["name", "file_name", "file_url", "attached_to_name"],
       filters,
       limit: 500,
     });
@@ -928,13 +928,57 @@ async function loadComments(env, names) {
   return grouped;
 }
 
-function threadMessages(comments, portalUser) {
+function splitComment(html, byUrl) {
+  const images = [];
+  const without = String(html || "").replace(/<(img|video)\b[^>]*>/gi, (tag, element) => {
+    const url = localFileUrl(attr(tag, "src"));
+    if (!url) return tag;
+    const file = byUrl.get(url);
+    const kind = String(element).toLowerCase() === "video" ? "video" : "image";
+    const alt = unescapeHtml(attr(tag, "alt")).trim();
+    images.push({
+      id: file?.name || "",
+      url: file?.name ? `/api/erp/file?name=${encodeURIComponent(file.name)}` : url,
+      name: file?.file_name || alt || (kind === "video" ? "Video" : "Photo"),
+      kind,
+    });
+    return "";
+  });
+  return { text: plain(without), images };
+}
+
+function attr(tag, name) {
+  const match = tag.match(new RegExp(String.raw`\b${name}\s*=\s*(?:"([^"]*)"|'([^']*)')`, "i"));
+  return match ? (match[1] ?? match[2] ?? "") : "";
+}
+
+function localFileUrl(url) {
+  const text = unescapeHtml(url).trim();
+  if (!text.startsWith("/") || text.startsWith("//") || text.includes("..")) return "";
+  const path = text.split("?")[0].split("#")[0];
+  return /^\/(?:private\/)?files\/.+/.test(path) ? path : "";
+}
+
+function unescapeHtml(value) {
+  return String(value || "")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function threadMessages(comments, portalUser, files = []) {
   const user = String(portalUser || "").trim().toLowerCase();
+  const byUrl = new Map();
+  for (const file of files || []) {
+    if (file?.file_url) byUrl.set(localFileUrl(file.file_url), file);
+  }
   const messages = [];
   for (const comment of comments || []) {
     if (!String(comment.comment_by || "").trim()) continue;
-    const text = plain(comment.content);
-    if (!text) continue;
+    const { text, images } = splitComment(comment.content, byUrl);
+    if (!text && !images.length) continue;
     const owner = String(comment.owner || "").trim().toLowerCase();
     const email = String(comment.comment_email || "").trim().toLowerCase();
     const mine = Boolean(user) && (owner === user || email === user);
@@ -943,6 +987,7 @@ function threadMessages(comments, portalUser) {
       from: mine ? "you" : "support",
       author: mine ? "" : String(comment.comment_by || "").trim(),
       text,
+      images,
       at: toIso(comment.creation),
     });
   }
@@ -954,6 +999,8 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
   const createdAt = toIso(doc.reported_datetime || doc.creation);
   const updatedAt = toIso(doc.modified || doc.reported_datetime || doc.creation);
   const subCategory = doc.sub_category || "";
+  const messages = threadMessages(comments, portalUser, files);
+  const used = new Set(messages.flatMap((message) => message.images.map((image) => image.url)));
   return {
     id: doc.name,
     subject: doc.subject || doc.name,
@@ -975,8 +1022,8 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
     description,
     createdAt,
     updatedAt,
-    attachments: (files || []).map(mapFile).filter(Boolean),
-    messages: threadMessages(comments, portalUser),
+    attachments: (files || []).map(mapFile).filter((item) => item && !used.has(item.url)),
+    messages,
   };
 }
 

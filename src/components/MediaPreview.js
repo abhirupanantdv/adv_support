@@ -75,7 +75,7 @@ export function MediaGrid({ items, onRemove, onReplace }) {
           </li>
         ))}
       </ul>
-      {open ? <Lightbox item={open} onClose={() => setOpen(null)} /> : null}
+      {open ? <MediaLightbox item={open} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }
@@ -88,7 +88,7 @@ export function MediaThumb({ item }) {
   return <img src={item.url} alt="" className="size-16 shrink-0 rounded-lg bg-mist object-cover" />;
 }
 
-function Lightbox({ item, onClose }) {
+export function MediaLightbox({ item, onClose }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/80 p-4" role="dialog" aria-modal="true" aria-label={item.name || "Preview"} onClick={onClose}>
       <div className="flex max-h-full w-full max-w-4xl flex-col gap-3" onClick={(event) => event.stopPropagation()}>

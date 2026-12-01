@@ -431,13 +431,14 @@ def reply_ticket():
     text = str(data.get("message") or "").strip()
     if not TICKET_NAME.match(ticket):
         frappe.throw(_("Unknown ticket."))
-    if not text:
-        frappe.throw(_("Write a reply."))
     ticket_doctype = _doctypes()["ticket"]
     if not frappe.db.exists(ticket_doctype, ticket):
         frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
     if frappe.db.get_value(ticket_doctype, ticket, "customer") != _portal_customer():
         frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
+    images = _reply_images(ticket_doctype, ticket, data.get("images"))
+    if not text and not images:
+        frappe.throw(_("Write a reply."))
 
     user = frappe.session.user
     full_name = frappe.db.get_value("User", user, "full_name") or user
@@ -451,7 +452,7 @@ def reply_ticket():
                 "reference_name": ticket,
                 "comment_email": user,
                 "comment_by": full_name,
-                "content": _to_html(text),
+                "content": _reply_html(text, images),
             }
         ).insert(ignore_permissions=True)
     finally:
@@ -813,33 +814,166 @@ def _map_ticket(doc, files, sub_labels=None, comments=None):
         "description": description,
         "createdAt": created,
         "updatedAt": updated,
-        "attachments": [item for item in (_map_file(file) for file in files or []) if item],
+        "attachments": _ticket_attachments(files, comments),
         "messages": _thread_messages(comments),
     }
 
 
 def _thread_messages(comments):
     portal_user = str(frappe.session.user or "").strip().lower()
-    messages = []
+    pending = []
+    images = []
     for comment in comments or []:
         if not str(comment.get("comment_by") or "").strip():
             continue
-        text = _plain(comment.get("content"))
-        if not text:
+        text, comment_images = _split_comment(comment.get("content"))
+        if not text and not comment_images:
             continue
         owner = str(comment.get("owner") or "").strip().lower()
         email = str(comment.get("comment_email") or "").strip().lower()
         mine = bool(portal_user) and (owner == portal_user or email == portal_user)
+        pending.append((comment, text, comment_images, mine))
+        images.extend(comment_images)
+    by_url = _image_files(images)
+    messages = []
+    for comment, text, comment_images, mine in pending:
         messages.append(
             {
                 "id": comment.get("name"),
                 "from": "you" if mine else "support",
                 "author": "" if mine else str(comment.get("comment_by") or "").strip(),
                 "text": text,
+                "images": [_image_payload(image, by_url) for image in comment_images],
                 "at": _to_iso(comment.get("creation")),
             }
         )
     return messages
+
+
+def _ticket_attachments(files, comments):
+    used = set()
+    for comment in comments or []:
+        _text, images = _split_comment(comment.get("content"))
+        used.update(image["url"] for image in images)
+    return [item for item in (_map_file(file) for file in files or []) if item and item["url"] not in used]
+
+
+def _reply_images(ticket_doctype, ticket, raw):
+    items = raw or []
+    if isinstance(items, str):
+        items = [part.strip() for part in items.split(",") if part.strip()]
+    if not isinstance(items, (list, tuple)):
+        frappe.throw(_("Add a photo."))
+    if len(items) > 4:
+        frappe.throw(_("You can add up to 4 photos."))
+    saved = []
+    seen = set()
+    user = frappe.session.user
+    for item in items:
+        name = str(item or "").strip()
+        if not name or name in seen or not FILE_NAME.match(name):
+            frappe.throw(_("Add a photo."))
+        seen.add(name)
+        row = frappe.db.get_value(
+            "File",
+            name,
+            ["name", "file_name", "file_url", "attached_to_doctype", "attached_to_name", "owner"],
+            as_dict=True,
+        )
+        if (
+            not row
+            or row.attached_to_doctype != ticket_doctype
+            or row.attached_to_name != ticket
+            or str(row.owner or "") != user
+            or _media_kind(row.file_name, "") != "image"
+        ):
+            frappe.throw(_("Add a photo."))
+        url = str(row.file_url or "")
+        if not _local_file_url(url):
+            frappe.throw(_("Add a photo."))
+        saved.append(row)
+    return saved
+
+
+def _reply_html(text, images):
+    parts = [_to_html(text)] if text else []
+    for row in images:
+        parts.append(
+            f'<p><img src="{_escape_html(row.file_url)}" alt="{_escape_html(row.file_name or "Photo")}"></p>'
+        )
+    return "".join(parts)
+
+
+_MEDIA_TAG = re.compile(r"<(img|video)\b[^>]*>", re.I)
+_IMG_ATTR = re.compile(r"""\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def _split_comment(html):
+    images = []
+
+    def repl(match):
+        kind = "video" if match.group(1).lower() == "video" else "image"
+        attrs = {}
+        for attr in _IMG_ATTR.finditer(match.group(0)):
+            attrs[attr.group(1).lower()] = attr.group(2) if attr.group(2) is not None else attr.group(3)
+        url = _local_file_url(attrs.get("src") or "")
+        if not url:
+            return match.group(0)
+        name = _unescape_html(attrs.get("alt") or "").strip() or ("Video" if kind == "video" else "Photo")
+        images.append({"url": url, "name": name, "kind": kind})
+        return ""
+
+    without = _MEDIA_TAG.sub(repl, str(html or ""))
+    return _plain(without), images
+
+
+def _image_files(images):
+    urls = list({image["url"] for image in images if image.get("url")})
+    if not urls:
+        return {}
+    try:
+        rows = frappe.get_all(
+            "File",
+            filters={"file_url": ["in", urls]},
+            fields=["name", "file_name", "file_url"],
+            limit_page_length=len(urls),
+        )
+    except Exception:
+        return {}
+    return {row.file_url: row for row in rows}
+
+
+def _image_payload(image, by_url):
+    row = by_url.get(image["url"])
+    name = (row.file_name if row else "") or image["name"]
+    kind = image.get("kind") or _media_kind(name, "") or "image"
+    return {
+        "id": row.name if row else "",
+        "url": image["url"],
+        "name": name,
+        "kind": kind,
+    }
+
+
+def _local_file_url(url):
+    text = _unescape_html(url).strip()
+    if not text.startswith("/") or text.startswith("//") or ".." in text:
+        return ""
+    path = text.split("?", 1)[0].split("#", 1)[0]
+    if not re.match(r"^/(?:private/)?files/.+", path):
+        return ""
+    return path
+
+
+def _unescape_html(value):
+    return (
+        str(value)
+        .replace("&quot;", '"')
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+    )
 
 
 def _map_file(file):

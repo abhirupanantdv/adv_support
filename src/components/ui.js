@@ -72,6 +72,17 @@ export function IconSearch({ className }) {
   );
 }
 
+export function IconImage({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.4" />
+      <path d="m7 16 3.2-3.2a1 1 0 0 1 1.4 0L16 17" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="m14 14 1.2-1.2a1 1 0 0 1 1.4 0L20 15" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function IconSend({ className }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">

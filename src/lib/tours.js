@@ -165,7 +165,7 @@ const chatSteps = [
   step(
     "[data-tour='chat-compose']",
     "Write a message",
-    "Enter sends. Shift+Enter adds a line. A message does not change the ticket status.",
+    "Enter sends. Shift+Enter adds a line. Add a photo from the button, or paste one. A message does not change the ticket status.",
     { side: "top", align: "center" },
     hold,
   ),
