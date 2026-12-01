@@ -107,7 +107,7 @@ const ticketSteps = [
 const newTicketSteps = [
   step("[data-tour='field-subject']", "Subject", "Start here. A short line. This is the title on the service ticket.", { side: "bottom", align: "start" }),
   step("[data-tour='field-description']", "Description", "What happened. Fill this in before the other fields.", { side: "bottom", align: "start" }),
-  step("[data-tour='field-priority']", "Priority", "Critical, high, medium, or low.", { side: "bottom", align: "start" }),
+  step("[data-tour='field-priority']", "Priority", "P1 Critical, P2 High, P3 Medium, or P4 Low.", { side: "bottom", align: "start" }),
   step("[data-tour='field-attachments']", "Photos and videos", "Add files from the device, or capture a screenshot and record the screen. They are stored on the service ticket attachments.", { side: "top", align: "start" }),
   step("[data-tour='create-ticket']", "Create when you are ready", "Nothing is sent until you press this. Cancel returns to the list.", { side: "top", align: "end" }),
 ];
@@ -128,9 +128,9 @@ const detailSteps = [
   ),
   step(
     "[data-tour='ticket-attachments']",
-    "Photos and videos",
-    "Files added with the ticket. They are the attachments stored on the service desk.",
-    { side: "top", align: "start" },
+    "Files",
+    "The file list sits beside the conversation. Search by name, and switch between files you uploaded and files the service desk sent.",
+    { side: "left", align: "start" },
   ),
   step(
     "[data-tour='ticket-thread']",

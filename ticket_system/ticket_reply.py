@@ -34,31 +34,26 @@ def _from_account(doc, ticket):
 
 def _notify_customer(doc, ticket):
 	recipient = str(ticket.get("contact_email") or "").strip()
-	if "@" in recipient:
-		title = _title(ticket)
-		frappe.sendmail(
-			recipients=[recipient],
-			subject=f"Re: {title} ({ticket.name})",
-			message=doc.content or "",
-			reference_doctype=doc.reference_doctype,
-			reference_name=ticket.name,
-			delayed=True,
-		)
 	from ticket_system.api import account_users
 
 	targets = account_users(ticket.get("customer"))
 	if not targets:
 		user = _user_by_email(recipient)
 		targets = [user] if user else []
+	title = f"Service management replied on {ticket.name}"
 	text = _snippet(doc.content)
-	for user in targets:
-		_notify(
-			user,
-			doc,
-			ticket.name,
-			f"Service management replied on {ticket.name}",
-			text,
+	if _first_notice(doc.reference_doctype, ticket.name, targets) and "@" in recipient:
+		subject = _title(ticket)
+		frappe.sendmail(
+			recipients=[recipient],
+			subject=f"Re: {subject} ({ticket.name})",
+			message=doc.content or "",
+			reference_doctype=doc.reference_doctype,
+			reference_name=ticket.name,
+			delayed=True,
 		)
+	for user in targets:
+		_notify(user, doc, ticket.name, title, text)
 
 
 def _notify_desk(doc, ticket):
@@ -66,19 +61,38 @@ def _notify_desk(doc, ticket):
 	users = _desk_users(ticket, author)
 	if not users:
 		return
-	title = _title(ticket)
 	who = str(doc.comment_by or "Customer").strip() or "Customer"
-	frappe.sendmail(
-		recipients=users,
-		subject=f"Customer reply: {title} ({ticket.name})",
-		message=f"<p><b>{frappe.utils.escape_html(who)}</b> replied on {frappe.utils.escape_html(ticket.name)}.</p>{doc.content or ''}",
-		reference_doctype=doc.reference_doctype,
-		reference_name=ticket.name,
-		delayed=True,
-	)
+	title = f"{who} replied on {ticket.name}"
 	text = _snippet(doc.content)
+	if _first_notice(doc.reference_doctype, ticket.name, users):
+		subject = _title(ticket)
+		frappe.sendmail(
+			recipients=users,
+			subject=f"Customer reply: {subject} ({ticket.name})",
+			message=f"<p><b>{frappe.utils.escape_html(who)}</b> replied on {frappe.utils.escape_html(ticket.name)}.</p>{doc.content or ''}",
+			reference_doctype=doc.reference_doctype,
+			reference_name=ticket.name,
+			delayed=True,
+		)
 	for user in users:
-		_notify(user, doc, ticket.name, f"{who} replied on {ticket.name}", text)
+		_notify(user, doc, ticket.name, title, text)
+
+
+def _first_notice(ticket_doctype, ticket_name, users):
+	"""Email goes out once per ticket. Later chats only update the notification icon."""
+	if frappe.flags.get("skip_ticket_reply_email"):
+		return False
+	users = [user for user in users if user]
+	if not users:
+		return False
+	return not frappe.db.exists(
+		"Notification Log",
+		{
+			"for_user": ["in", users],
+			"document_type": ticket_doctype,
+			"document_name": ticket_name,
+		},
+	)
 
 
 def _notify(user, doc, ticket_name, title, text):
@@ -88,14 +102,44 @@ def _notify(user, doc, ticket_name, title, text):
 		return
 	if not frappe.db.exists("User", user):
 		return
+	title = title[:140]
+	open_rows = frappe.get_all(
+		"Notification Log",
+		filters={
+			"for_user": user,
+			"document_type": doc.reference_doctype,
+			"document_name": ticket_name,
+			"read": 0,
+		},
+		pluck="name",
+		order_by="modified desc",
+		limit_page_length=20,
+	)
+	if open_rows:
+		frappe.db.set_value(
+			"Notification Log",
+			open_rows[0],
+			{"title": title, "subject": title, "description": text, "email_content": text},
+			update_modified=True,
+		)
+		if len(open_rows) > 1:
+			frappe.db.set_value(
+				"Notification Log",
+				{"name": ["in", open_rows[1:]]},
+				"read",
+				1,
+				update_modified=False,
+			)
+		frappe.publish_realtime("notification", after_commit=True, user=user)
+		return
 	notice = frappe.get_doc(
 		{
 			"doctype": "Notification Log",
 			"type": "Alert",
 			"document_type": doc.reference_doctype,
 			"document_name": ticket_name,
-			"title": title[:140],
-			"subject": title[:140],
+			"title": title,
+			"subject": title,
 			"description": text,
 			"for_user": user,
 			"from_user": actor if actor and frappe.db.exists("User", actor) else None,

@@ -210,11 +210,16 @@ export default function TicketList() {
   );
 }
 
+function mediaPreview(ticket) {
+  return ticket.attachments?.find((item) => item.kind === "image" || item.kind === "video") || null;
+}
+
 function TicketRow({ ticket, now }) {
+  const preview = mediaPreview(ticket);
   return (
     <li className="border-b border-ink/10 last:border-b-0">
       <Link to={`/tickets/${ticket.id}`} className="flex items-start gap-4 py-5 transition hover:text-ink">
-        {ticket.attachments?.[0] ? <MediaThumb item={ticket.attachments[0]} /> : <IconTickets className="mt-0.5 size-4 shrink-0 text-mute" />}
+        {preview ? <MediaThumb item={preview} /> : <IconTickets className="mt-0.5 size-4 shrink-0 text-mute" />}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-4">
             <span className="font-mono text-xs text-mute">{ticket.id}</span>

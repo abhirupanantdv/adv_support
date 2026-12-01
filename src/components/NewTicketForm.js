@@ -19,17 +19,18 @@ const POINTS = [
 const EMPTY = {
   customer: "",
   customerSite: "",
-  contactPerson: "",
-  contactEmail: "",
-  contactMobile: "",
   customerEquipment: "",
   ticketType: "",
   category: "",
   subCategory: "",
   impact: "",
-  priority: "Medium",
+  priority: "P3(Medium)",
   subject: "",
   description: "",
+  managedBySelf: true,
+  managerName: "",
+  managerEmail: "",
+  managerMobile: "",
 };
 
 export default function NewTicketForm() {
@@ -44,6 +45,8 @@ export default function NewTicketForm() {
   const filesRef = useRef([]);
   const captureRef = useRef(null);
   const subjectRef = useRef(null);
+  const managerNameRef = useRef(null);
+  const managerEmailRef = useRef(null);
 
   useEffect(() => {
     subjectRef.current?.focus({ preventScroll: true });
@@ -88,7 +91,7 @@ export default function NewTicketForm() {
         });
         setForm((current) => ({
           ...current,
-          priority: priorities.includes("Medium") ? "Medium" : priorities[0] || "",
+          priority: priorities.includes("P3(Medium)") ? "P3(Medium)" : priorities[0] || "",
           ...(categoryOk ? { category, subCategory: issueOk ? issue : current.subCategory } : {}),
         }));
         if (data?.warnings) setErrors((current) => ({ ...current, form: data.warnings }));
@@ -181,8 +184,16 @@ export default function NewTicketForm() {
     event.preventDefault();
     const next = {};
     if (!form.subject.trim()) next.subject = "Add a subject.";
+    if (!form.managedBySelf) {
+      if (!form.managerName.trim()) next.managerName = "Add the person's name.";
+      const email = form.managerEmail.trim();
+      if (!email) next.managerEmail = "Add the person's email.";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.managerEmail = "Enter a valid email.";
+    }
     setErrors(next);
     if (next.subject) subjectRef.current?.focus({ preventScroll: true });
+    else if (next.managerName) managerNameRef.current?.focus({ preventScroll: true });
+    else if (next.managerEmail) managerEmailRef.current?.focus({ preventScroll: true });
     if (Object.keys(next).length) return;
 
     setSubmitting(true);
@@ -226,6 +237,37 @@ export default function NewTicketForm() {
               <SelectField label="Impact" id="impact" value={form.impact} onChange={(value) => setField("impact", value)} choices={options?.impacts || []} placeholder="No impact" />
               <SelectField label="Priority" id="priority" data-tour="field-priority" value={form.priority} onChange={(value) => setField("priority", value)} choices={options?.priorities || []} placeholder="No priority" />
             </div>
+          </FormSection>
+
+          <FormSection title="Who will manage this ticket">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                id="managed-by-self"
+                type="checkbox"
+                checked={form.managedBySelf}
+                onChange={(event) => setField("managedBySelf", event.target.checked)}
+                className="mt-0.5 size-4 rounded border-ink/30 accent-ink"
+              />
+              <span>
+                <span className="block font-medium">I will manage this ticket</span>
+                <span className="mt-0.5 block leading-5 text-mute">
+                  Your name, email, and mobile come from your user account. Uncheck this to name someone else. They receive the ticket by email, and it stays on your list.
+                </span>
+              </span>
+            </label>
+            {form.managedBySelf ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <ReadOnlyField label="Name" value={options?.requester?.name} empty="No name on your user account" />
+                <ReadOnlyField label="Email" value={options?.requester?.email} empty="No email on your user account" />
+                <ReadOnlyField label="Mobile" value={options?.requester?.mobile} empty="No mobile on your user account" />
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label="Name" id="manager-name" inputRef={managerNameRef} value={form.managerName} error={errors.managerName} onChange={(value) => setField("managerName", value)} placeholder="Full name" maxLength={140} />
+                <TextField label="Email" id="manager-email" type="email" inputRef={managerEmailRef} value={form.managerEmail} error={errors.managerEmail} onChange={(value) => setField("managerEmail", value)} placeholder="name@company.com" maxLength={140} />
+                <TextField label="Mobile" id="manager-mobile" value={form.managerMobile} onChange={(value) => setField("managerMobile", value)} placeholder="Mobile number" maxLength={140} />
+              </div>
+            )}
           </FormSection>
 
           <FormSection title="Attachments">
@@ -481,6 +523,16 @@ function FormSection({ title, children }) {
       <h2 className="border-b border-ink/10 bg-mist px-4 py-2.5 text-xs font-medium uppercase tracking-[0.14em] text-mute sm:px-5">{title}</h2>
       <div className="grid gap-4 px-4 py-4 sm:px-5 sm:py-5">{children}</div>
     </section>
+  );
+}
+
+function ReadOnlyField({ label, value, empty }) {
+  const text = value?.trim();
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium">{label}</p>
+      <p className={`rounded-xl border border-ink/10 bg-mist px-3.5 py-2.5 text-sm ${text ? "text-ink" : "text-mute"}`}>{text || empty}</p>
+    </div>
   );
 }
 

@@ -41,8 +41,39 @@ def after_install():
 
 
 def after_migrate():
+    from ticket_system.priority import ensure_priority_options, remap_stored_priorities
+
+    ensure_priority_options()
+    remap_stored_priorities()
     ensure_itsm_categories()
+    ensure_managed_by_self_field()
+    from ticket_system.permissions import ensure_customer_ticket_read
+
+    ensure_customer_ticket_read()
     ensure_customers_for_customer_role()
+
+
+def ensure_managed_by_self_field():
+    if not frappe.db.exists("DocType", "Service Ticket"):
+        return
+    if frappe.db.exists("Custom Field", "Service Ticket-managed_by_self"):
+        return
+    from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+    create_custom_fields(
+        {
+            "Service Ticket": [
+                {
+                    "fieldname": "managed_by_self",
+                    "label": "I will manage this ticket",
+                    "fieldtype": "Check",
+                    "insert_after": "contact_mobile",
+                    "default": "1",
+                    "module": "Ticket System",
+                }
+            ]
+        }
+    )
 
 
 def ensure_itsm_categories():

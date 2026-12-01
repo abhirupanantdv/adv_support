@@ -3,6 +3,13 @@ from frappe import _
 
 
 def validate(doc, method=None):
+	from ticket_system.priority import normalize_doc_priority
+
+	normalize_doc_priority(doc)
+	if doc.flags.get("from_customer_portal") and doc.meta.has_field("source"):
+		options = [line.strip() for line in str(doc.meta.get_field("source").options or "").split("\n") if line.strip()]
+		if "Customer Portal" in options:
+			doc.source = "Customer Portal"
 	if not doc.meta.has_field("sub_category"):
 		return
 	sub_category = str(doc.get("sub_category") or "").strip()

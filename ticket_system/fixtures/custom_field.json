@@ -24,5 +24,16 @@
     "in_standard_filter": 1,
     "module": "Ticket System",
     "name": "Service Ticket-sub_category"
+  },
+  {
+    "doctype": "Custom Field",
+    "dt": "Service Ticket",
+    "fieldname": "managed_by_self",
+    "label": "I will manage this ticket",
+    "fieldtype": "Check",
+    "insert_after": "contact_mobile",
+    "default": "1",
+    "module": "Ticket System",
+    "name": "Service Ticket-managed_by_self"
   }
 ]

@@ -33,6 +33,10 @@ add_to_apps_screen = [
 after_install = "ticket_system.install.after_install"
 after_migrate = "ticket_system.install.after_migrate"
 
+from ticket_system.priority import install_priority_aliases
+
+install_priority_aliases()
+
 fixtures = [
     {"dt": "Custom Field", "filters": [["module", "=", "Ticket System"]]},
     {"dt": "Property Setter", "filters": [["module", "=", "Ticket System"]]},
@@ -42,6 +46,14 @@ doctype_js = {
     "Service Ticket": "public/js/service_ticket.js",
 }
 
+has_permission = {
+    "Service Ticket": "ticket_system.permissions.service_ticket_has_permission",
+}
+
+permission_query_conditions = {
+    "Service Ticket": "ticket_system.permissions.service_ticket_query",
+}
+
 doc_events = {
     "User": {
         "on_update": "ticket_system.portal_customer.ensure_customer_for_user",
@@ -49,6 +61,18 @@ doc_events = {
     "Service Ticket": {
         "before_insert": "ticket_system.inbound_email.preserve_support_mail_ticket",
         "validate": "ticket_system.service_ticket.validate",
+    },
+    (
+        "Service Job",
+        "Major Incident",
+        "ITSM Problem",
+        "Service Part Request",
+        "ITSM Priority Matrix",
+        "Service Request Type",
+        "IT Service Settings",
+        "Problem Incident",
+    ): {
+        "validate": "ticket_system.priority.normalize_doc_priority",
     },
     "Comment": {
         "after_insert": "ticket_system.ticket_reply.email_customer_reply",

@@ -9,7 +9,7 @@ const doctypesPath = path.resolve(root, "../config/doctypes.json");
 const DOCTYPE_KEYS = ["ticket", "customer", "site", "contact", "equipment", "file"];
 
 const CATEGORY_FALLBACK = ["Network", "Cabling", "Power", "Application", "Hardware", "Printer", "Software", "Connectivity", "Other"];
-const PRIORITY_FALLBACK = ["Critical", "High", "Medium", "Low"];
+const PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"];
 
 const TICKET_FIELDS = [
   "name",
@@ -31,6 +31,8 @@ const TICKET_FIELDS = [
   "creation",
   "modified",
   "reported_datetime",
+  "reported_by",
+  "managed_by_self",
 ];
 
 function doctypes() {
@@ -652,32 +654,39 @@ async function loadOptions(env) {
     impacts: fields.impacts,
     priorities: fields.priorities,
     statuses: fields.statuses,
+    requester: await requesterProfile(env),
     warnings: warnings.join(" "),
   };
 }
 
+async function requesterProfile(env) {
+  try {
+    const body = await erp(env, "/api/method/ticket_system.api.get_options");
+    const profile = body.message?.requester || body.requester;
+    if (profile) return profile;
+  } catch {
+    /* The form still works if the profile call is unavailable. */
+  }
+  const user = String(env._portalUser || "").trim();
+  return { name: "", email: user.includes("@") ? user : "", mobile: "" };
+}
+
 async function loadTickets(env) {
-  const customer = await portalCustomer(env);
-  if (!customer) return [];
-  const rows = await erpList(env, doctypes().ticket, {
-    fields: TICKET_FIELDS,
-    filters: [["customer", "=", customer]],
-    orderBy: "modified desc",
-  });
-  const files = await loadTicketFiles(env);
-  const labels = await subCategoryLabels(env, rows.map((row) => row.sub_category));
-  const comments = await loadComments(env, rows.map((row) => row.name));
-  const user = env._portalUser || "";
-  return rows.map((row) => mapTicket(row, files.get(row.name), labels, comments.get(row.name) || [], user));
+  const body = await erp(env, "/api/method/ticket_system.api.get_tickets");
+  return (body.message ?? body).tickets || [];
 }
 
 async function loadTicket(env, name) {
   if (!/^ST-\d{4}-\d+$/.test(name)) return null;
   const customer = await portalCustomer(env);
-  if (!customer) return null;
   const ticket = doctypes().ticket;
   const body = await erp(env, `/api/resource/${encodeURIComponent(ticket)}/${encodeURIComponent(name)}`);
-  if (body.data?.customer !== customer) return null;
+  const user = String(env._portalUser || "").trim().toLowerCase();
+  const contact = String(body.data?.contact_email || "").trim().toLowerCase();
+  const reported = String(body.data?.reported_by || "").trim().toLowerCase();
+  const sameCustomer = Boolean(customer) && body.data?.customer === customer;
+  const samePerson = Boolean(user) && (contact === user || reported === user);
+  if (!sameCustomer && !samePerson) return null;
   const comments = await loadComments(env, [name]);
   return mapTicket(
     body.data,
@@ -706,49 +715,12 @@ async function loadTicketFiles(env, name) {
 }
 
 async function createTicket(env, input) {
-  const options = await selectFields(env);
-  const subject = String(input.subject || "").trim();
-  const customer = await portalCustomer(env);
-  if (!subject) throw httpError(400, "Add a subject.");
-  if (!customer) throw httpError(403, "This account is not linked to a customer.");
-
-  const payload = {
-    naming_series: "ST-.YYYY.-.#####",
-    customer,
-    subject,
-  };
-  assign(payload, "customer_site", input.customerSite);
-  assign(payload, "contact_person", input.contactPerson);
-  const portalEmail = String(env._portalUser || "").trim();
-  assign(payload, "contact_email", portalEmail.includes("@") ? portalEmail : "");
-  assign(payload, "contact_mobile", input.contactMobile);
-  assign(payload, "customer_equipment", input.customerEquipment);
-  assignChoice(payload, "ticket_type", input.ticketType, options.ticketTypes, "ticket type");
-  const masters = await loadMasters(env, []);
-  const category = String(input.category || "").trim();
-  const subCategory = String(input.subCategory || "").trim();
-  if (category) {
-    if (!masters.ticketCategories.some((row) => row.name === category)) throw httpError(400, "Choose a category from the list.");
-    payload.category = category;
-  }
-  if (subCategory) {
-    const match = masters.subCategories.find((row) => row.name === subCategory);
-    if (!category || !match || match.category !== category) throw httpError(400, "Choose a sub category from the list.");
-    payload.sub_category = subCategory;
-  }
-  assignChoice(payload, "service_category", input.serviceCategory, options.categories, "service category");
-  assignChoice(payload, "impact", input.impact, options.impacts, "impact");
-  assignChoice(payload, "priority", input.priority, options.priorities, "priority");
-  const description = String(input.description || "").trim();
-  if (description) payload.description = toHtml(description);
-
-  const created = await erp(env, `/api/resource/${encodeURIComponent(doctypes().ticket)}`, {
+  const body = await erp(env, "/api/method/ticket_system.api.create_ticket", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(input),
   });
-
-  return { ticket: mapTicket(created.data, [], await subCategoryLabels(env, [created.data?.sub_category])), warning: "" };
+  return body.message ?? body;
 }
 
 async function uploadBuffer(env, docname, { filename, type, buffer }) {
@@ -1007,8 +979,12 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
     customer: doc.customer || "",
     customerSite: doc.customer_site || "",
     contactPerson: doc.contact_person || "",
+    managerName: "",
     contactEmail: doc.contact_email || "",
     contactMobile: doc.contact_mobile || "",
+    reportedBy: doc.reported_by || "",
+    reportedByName: "",
+    managedBySelf: asBool(doc.managed_by_self, true),
     customerEquipment: doc.customer_equipment || "",
     ticketType: doc.ticket_type || "",
     category: doc.category || "",
@@ -1027,16 +1003,14 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
   };
 }
 
-function assign(payload, field, value) {
-  const text = String(value || "").trim();
-  if (text) payload[field] = text;
-}
-
-function assignChoice(payload, field, value, allowed, label) {
-  const text = String(value || "").trim();
-  if (!text) return;
-  if (allowed.length && !allowed.includes(text)) throw httpError(400, `Choose a ${label} from the list.`);
-  payload[field] = text;
+function asBool(value, fallback = true) {
+  if (value == null || value === "") return fallback;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return Boolean(value);
+  const text = String(value).trim().toLowerCase();
+  if (["0", "false", "no", "off"].includes(text)) return false;
+  if (["1", "true", "yes", "on"].includes(text)) return true;
+  return fallback;
 }
 
 function mapFile(file) {

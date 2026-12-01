@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import AttachmentPanel from "@/components/AttachmentPanel";
 import EmailThread from "@/components/EmailThread";
-import { MediaGrid } from "@/components/MediaPreview";
 import { useTickets } from "@/components/TicketsProvider";
 import { IconBack, MissingTicket, PageFrame, PageSkeleton, formatDay } from "@/components/ui";
 
@@ -62,15 +62,6 @@ export default function TicketDetail() {
 
           {uploadWarning ? <p className="border-b border-ink/10 px-6 py-4 text-sm text-ink sm:px-8">{uploadWarning}</p> : null}
 
-          {ticket.attachments?.length ? (
-            <section data-tour="ticket-attachments" className="border-b border-ink/10 px-6 py-6 sm:px-8" aria-label="Photos and videos">
-              <h2 className="text-sm font-semibold">Photos and videos</h2>
-              <div className="mt-4">
-                <MediaGrid items={ticket.attachments} />
-              </div>
-            </section>
-          ) : null}
-
           <div className="lg:grid lg:grid-cols-[19rem_minmax(0,1fr)]">
             <aside className="order-2 space-y-8 border-t border-ink/10 bg-mist/70 px-6 py-6 sm:px-8 lg:order-1 lg:border-r lg:border-t-0">
               <FactList
@@ -86,7 +77,8 @@ export default function TicketDetail() {
               <FactList
                 title="People"
                 facts={[
-                  { label: "Contact", value: ticket.contactPerson },
+                  { label: "Raised by", value: raisedBy(ticket) },
+                  { label: "Manager", value: ticket.managerName || ticket.contactPerson },
                   { label: "Email", value: ticket.contactEmail, href: mailHref(ticket.contactEmail) },
                   { label: "Phone", value: ticket.contactMobile, href: phoneHref(ticket.contactMobile) },
                 ]}
@@ -111,12 +103,21 @@ export default function TicketDetail() {
                   {description || "No description was stored with this ticket."}
                 </p>
               </section>
-              <section data-tour="ticket-thread" aria-label="Conversation" className="border-t border-ink/10 px-6 py-6 sm:px-8 sm:py-7">
-                <h2 className="text-sm font-semibold">Conversation</h2>
-                <p className="mt-1 text-sm text-mute">Replies from service management appear here, and you can write back.</p>
-                <div className="mt-5">
-                  <EmailThread ticket={ticket} now={now} onSend={sendMessage} />
+              <section data-tour="ticket-thread" aria-label="Conversation" className="border-t border-ink/10 lg:grid lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+                <div className="min-w-0 px-6 py-6 sm:px-8 sm:py-7">
+                  <h2 className="text-sm font-semibold">Conversation</h2>
+                  <p className="mt-1 text-sm text-mute">Replies from service management appear here, and you can write back.</p>
+                  <div className="mt-5">
+                    <EmailThread ticket={ticket} now={now} onSend={sendMessage} />
+                  </div>
                 </div>
+                <aside
+                  data-tour="ticket-attachments"
+                  aria-label="Files"
+                  className="border-t border-ink/10 bg-mist/50 px-4 py-6 sm:px-5 lg:border-l lg:border-t-0"
+                >
+                  <AttachmentPanel items={ticket.attachments} />
+                </aside>
               </section>
             </div>
           </div>
@@ -187,8 +188,8 @@ function statusTone(status) {
 function priorityTone(priority) {
   const value = (priority || "").toLowerCase();
   if (!value) return "";
-  if (/(critical|high|urgent)/.test(value)) return "high";
-  if (value === "low") return "low";
+  if (value.startsWith("p1") || value.startsWith("p2") || /(critical|high|urgent)/.test(value)) return "high";
+  if (value.startsWith("p4") || value === "low") return "low";
   return "mid";
 }
 
@@ -203,6 +204,13 @@ function formatStamp(iso) {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+function raisedBy(ticket) {
+  const name = ticket.reportedByName?.trim();
+  const email = ticket.reportedBy?.trim();
+  if (name && email && name.toLowerCase() !== email.toLowerCase()) return `${name} (${email})`;
+  return name || email || "";
 }
 
 function mailHref(value) {

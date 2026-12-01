@@ -30,9 +30,11 @@ TICKET_FIELDS = [
     "creation",
     "modified",
     "reported_datetime",
+    "reported_by",
+    "managed_by_self",
 ]
 
-PRIORITY_FALLBACK = ["Critical", "High", "Medium", "Low"]
+PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"]
 TICKET_NAME = re.compile(r"^ST-\d{4}-\d+$")
 FILE_NAME = re.compile(r"^[\w.-]+$")
 
@@ -203,6 +205,71 @@ def _portal_emails(ids):
     return [item for item in ids if "@" in item]
 
 
+def _session_emails(user=None):
+    user = user or frappe.session.user
+    if not user or user == "Guest":
+        return []
+    return [email.lower() for email in _portal_emails(_account_ids(user))]
+
+
+def _visible_ticket_names(limit=100):
+    ticket = _doctypes()["ticket"]
+    meta = frappe.get_meta(ticket)
+    found = []
+
+    def add(names):
+        for name in names or []:
+            if name and name not in found:
+                found.append(name)
+
+    customer = _portal_customer()
+    if customer:
+        add(
+            frappe.get_all(
+                ticket,
+                filters={"customer": customer},
+                pluck="name",
+                order_by="modified desc",
+                limit_page_length=limit,
+            )
+        )
+    emails = _session_emails()
+    if emails:
+        for field in ("contact_email", "reported_by"):
+            if meta.has_field(field):
+                add(
+                    frappe.get_all(
+                        ticket,
+                        filters={field: ["in", emails]},
+                        pluck="name",
+                        order_by="modified desc",
+                        limit_page_length=limit,
+                    )
+                )
+    return found[:limit]
+
+
+def _can_use_ticket(ticket_name):
+    ticket = _doctypes()["ticket"]
+    meta = frappe.get_meta(ticket)
+    fields = ["customer"]
+    for field in ("contact_email", "reported_by"):
+        if meta.has_field(field):
+            fields.append(field)
+    row = frappe.db.get_value(ticket, ticket_name, fields, as_dict=True)
+    if not row:
+        return False
+    customer = _portal_customer()
+    if customer and row.get("customer") == customer:
+        return True
+    emails = set(_session_emails())
+    for field in ("contact_email", "reported_by"):
+        value = str(row.get(field) or "").strip().lower()
+        if value and value in emails:
+            return True
+    return False
+
+
 def _customer_from_portal_user(ids, customer_doctype):
     if not ids or not frappe.db.exists("DocType", "Portal User"):
         return ""
@@ -329,6 +396,123 @@ def _portal_user_email():
     return emails[0] if emails else ""
 
 
+def _requester_profile():
+    user = frappe.session.user
+    if not user or user == "Guest":
+        return {"name": "", "email": "", "mobile": ""}
+    fields = ["full_name", "email"]
+    user_meta = frappe.get_meta("User")
+    if user_meta.has_field("mobile_no"):
+        fields.append("mobile_no")
+    row = frappe.db.get_value("User", user, fields, as_dict=True) or {}
+    email = _portal_user_email() or str(row.get("email") or "").strip()
+    if not email and "@" in str(user):
+        email = str(user).strip()
+    return {
+        "name": str(row.get("full_name") or "").strip(),
+        "email": email,
+        "mobile": str(row.get("mobile_no") or "").strip(),
+    }
+
+
+def _as_bool(value, default=True):
+    if value is None or value == "":
+        return default
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in {"0", "false", "no", "off"}:
+        return False
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    return default
+
+
+def _manager_for_ticket(customer, data, profile, managed_by_self):
+    from ticket_system.portal_customer import ensure_manager_account, ensure_ticket_contact
+
+    if managed_by_self:
+        email = str(profile.get("email") or "").strip()
+        name = str(profile.get("name") or "").strip() or email
+        mobile = str(profile.get("mobile") or "").strip()
+        user = frappe.session.user
+    else:
+        name = str(data.get("managerName") or "").strip()
+        email = str(data.get("managerEmail") or "").strip()
+        mobile = str(data.get("managerMobile") or "").strip()
+        if not name:
+            frappe.throw(_("Add the person's name."))
+        if not email:
+            frappe.throw(_("Add the person's email."))
+        frappe.utils.validate_email_address(email, throw=True)
+        user = ensure_manager_account(name, email)
+    contact = ""
+    if email:
+        contact = ensure_ticket_contact(customer, name, email, mobile, user=user)
+    return {"contact": contact, "email": email, "mobile": mobile, "user": user}
+
+
+def _assign_portal_source(payload, meta):
+    if not meta.has_field("source") or payload.get("source"):
+        return
+    allowed = _lines(meta.get_field("source").options)
+    if "Customer Portal" in allowed:
+        payload["source"] = "Customer Portal"
+
+
+def _email_assigned_manager(doc, profile):
+    recipient = str(doc.get("contact_email") or "").strip()
+    raised_email = str(profile.get("email") or "").strip()
+    if "@" not in recipient or (raised_email and recipient.lower() == raised_email.lower()):
+        return
+    try:
+        subject = str(doc.subject or doc.name).strip() or doc.name
+        who = str(profile.get("name") or "").strip() or raised_email or "A portal user"
+        description = frappe.utils.escape_html(_plain(doc.get("description"))).replace("\n", "<br>")
+        raised = frappe.utils.escape_html(who)
+        if raised_email:
+            raised = f"{raised} ({frappe.utils.escape_html(raised_email)})"
+        portal = frappe.utils.escape_html(frappe.utils.get_url("/ticket"))
+        message = (
+            f"<p>You have been asked to manage ticket {frappe.utils.escape_html(doc.name)}.</p>"
+            f"<p><b>Subject:</b> {frappe.utils.escape_html(subject)}</p>"
+            f"<p><b>Raised by:</b> {raised}</p>"
+            f"<p><b>Description:</b></p><p>{description or 'No description was stored.'}</p>"
+            f"<p>Sign in to open this ticket, reply, and add photos or videos: <a href=\"{portal}\">{portal}</a></p>"
+        )
+        frappe.sendmail(
+            recipients=[recipient],
+            subject=f"Ticket assigned to you: {subject} ({doc.name})",
+            message=message,
+            reference_doctype=doc.doctype,
+            reference_name=doc.name,
+            delayed=True,
+        )
+    except Exception:
+        frappe.log_error(title="Assigned manager email", message=frappe.get_traceback())
+
+
+def _notify_assigned_manager(doc, user):
+    user = str(user or "").strip()
+    if not user or user in {"Guest", "Administrator"}:
+        return
+    if not frappe.db.get_value("User", user, "enabled"):
+        return
+    from ticket_system.ticket_reply import _notify
+
+    title = f"Ticket assigned to you: {doc.name}"
+    text = _plain(doc.get("description"))[:500] or str(doc.subject or "")
+    _notify(
+        user,
+        frappe._dict(owner=frappe.session.user, reference_doctype=doc.doctype),
+        doc.name,
+        title,
+        text,
+    )
+
+
 @frappe.whitelist()
 def portal_customer():
     if not frappe.session.user or frappe.session.user == "Guest":
@@ -359,6 +543,7 @@ def get_options():
         "impacts": load("impacts", lambda: _choice_options(meta, "impact")),
         "priorities": load("priorities", lambda: _choice_or_fallback(meta, "priority", PRIORITY_FALLBACK)),
         "statuses": load("statuses", lambda: _choice_options(meta, "status")),
+        "requester": _requester_profile(),
         "warnings": " ".join(str(item) for item in warnings),
     }
 
@@ -366,14 +551,16 @@ def get_options():
 @frappe.whitelist()
 def get_tickets():
     meta = _ticket_meta()
-    customer = _portal_customer()
-    if not customer:
+    if not _portal_customer() and not _session_emails():
         frappe.throw(_("This account is not linked to a customer."), frappe.PermissionError)
+    names = _visible_ticket_names(100)
+    if not names:
+        return {"tickets": []}
     fields = _present_fields(meta, TICKET_FIELDS)
-    rows = frappe.get_list(
+    rows = frappe.get_all(
         _doctypes()["ticket"],
         fields=fields,
-        filters={"customer": customer},
+        filters={"name": ["in", names]},
         order_by="modified desc",
         limit_page_length=100,
     )
@@ -381,7 +568,7 @@ def get_tickets():
     files = _files_for(names)
     labels = _sub_category_labels([row.get("sub_category") for row in rows])
     comments = _comments_for(names)
-    return {"tickets": [_map_ticket(row, files.get(row.name, []), labels, comments.get(row.name, [])) for row in rows]}
+    return {"tickets": _mapped_tickets(rows, files, labels, comments)}
 
 
 @frappe.whitelist()
@@ -404,9 +591,16 @@ def create_ticket():
             payload["naming_series"] = series
 
     _assign(payload, meta, "customer_site", data.get("customerSite"))
-    _assign(payload, meta, "contact_person", data.get("contactPerson"))
-    _assign(payload, meta, "contact_email", _portal_user_email())
-    _assign(payload, meta, "contact_mobile", data.get("contactMobile"))
+    profile = _requester_profile()
+    managed_by_self = _as_bool(data.get("managedBySelf"), default=True)
+    manager = _manager_for_ticket(customer, data, profile, managed_by_self)
+    _assign(payload, meta, "contact_person", manager.get("contact"))
+    _assign(payload, meta, "contact_email", manager.get("email"))
+    _assign(payload, meta, "contact_mobile", manager.get("mobile"))
+    _assign(payload, meta, "reported_by", profile.get("email"))
+    if meta.has_field("managed_by_self"):
+        payload["managed_by_self"] = 1 if managed_by_self else 0
+    _assign_portal_source(payload, meta)
     _assign(payload, meta, "customer_equipment", data.get("customerEquipment"))
     _assign_choice(payload, meta, "ticket_type", data.get("ticketType"), "ticket type")
     category = _assign_master(payload, meta, "category", data.get("category"), "Category", "category")
@@ -419,7 +613,11 @@ def create_ticket():
         payload["description"] = _to_html(description)
 
     doc = frappe.get_doc(payload)
+    doc.flags.from_customer_portal = True
     doc.insert()
+    if not managed_by_self:
+        _email_assigned_manager(doc, profile)
+        _notify_assigned_manager(doc, manager.get("user"))
     labels = _sub_category_labels([doc.get("sub_category")])
     return {"ticket": _map_ticket(doc.as_dict(), [], labels), "warning": ""}
 
@@ -434,7 +632,7 @@ def reply_ticket():
     ticket_doctype = _doctypes()["ticket"]
     if not frappe.db.exists(ticket_doctype, ticket):
         frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
-    if frappe.db.get_value(ticket_doctype, ticket, "customer") != _portal_customer():
+    if not _can_use_ticket(ticket):
         frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
     images = _reply_images(ticket_doctype, ticket, data.get("images"))
     if not text and not images:
@@ -442,27 +640,23 @@ def reply_ticket():
 
     user = frappe.session.user
     full_name = frappe.db.get_value("User", user, "full_name") or user
-    frappe.flags.skip_ticket_reply_email = True
-    try:
-        frappe.get_doc(
-            {
-                "doctype": "Comment",
-                "comment_type": "Comment",
-                "reference_doctype": ticket_doctype,
-                "reference_name": ticket,
-                "comment_email": user,
-                "comment_by": full_name,
-                "content": _reply_html(text, images),
-            }
-        ).insert(ignore_permissions=True)
-    finally:
-        frappe.flags.skip_ticket_reply_email = False
+    frappe.get_doc(
+        {
+            "doctype": "Comment",
+            "comment_type": "Comment",
+            "reference_doctype": ticket_doctype,
+            "reference_name": ticket,
+            "comment_email": user,
+            "comment_by": full_name,
+            "content": _reply_html(text, images),
+        }
+    ).insert(ignore_permissions=True)
 
     doc = frappe.get_doc(ticket_doctype, ticket)
     labels = _sub_category_labels([doc.get("sub_category")])
     files = _files_for([doc.name])
     comments = _comments_for([doc.name])
-    return {"ticket": _map_ticket(doc.as_dict(), files.get(doc.name, []), labels, comments.get(doc.name, []))}
+    return {"ticket": _mapped_tickets([doc.as_dict()], files, labels, comments)[0]}
 
 
 @frappe.whitelist()
@@ -472,17 +666,15 @@ def get_notifications():
         frappe.throw(_("Sign in to continue."), frappe.PermissionError)
     ticket = _doctypes()["ticket"]
     filters = {"for_user": user, "document_type": ticket, "read": 0}
-    customer = _portal_customer()
-    if customer:
-        names = frappe.get_all(ticket, filters={"customer": customer}, pluck="name", limit_page_length=500)
-        if not names:
-            return {"unread": 0, "notifications": []}
-        filters["document_name"] = ["in", names]
+    names = _visible_ticket_names(500)
+    if not names:
+        return {"unread": 0, "notifications": []}
+    filters["document_name"] = ["in", names]
     rows = frappe.get_all(
         "Notification Log",
         filters=filters,
         fields=["name", "title", "description", "document_name", "read", "creation"],
-        order_by="creation desc",
+        order_by="modified desc",
         limit_page_length=20,
     )
     unread = frappe.db.count("Notification Log", filters)
@@ -523,8 +715,7 @@ def upload_ticket_file():
     ticket_doctype = _doctypes()["ticket"]
     if not frappe.db.exists(ticket_doctype, ticket):
         frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
-    owner = frappe.db.get_value(ticket_doctype, ticket, "customer")
-    if owner != _portal_customer() and not frappe.has_permission(ticket_doctype, "write", doc=ticket):
+    if not _can_use_ticket(ticket) and not frappe.has_permission(ticket_doctype, "write", doc=ticket):
         frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
 
     uploaded = frappe.request.files.get("file") if frappe.request else None
@@ -774,7 +965,7 @@ def _files_for(names):
         rows = frappe.get_all(
             doctypes["file"],
             filters={"attached_to_doctype": doctypes["ticket"], "attached_to_name": ["in", names]},
-            fields=["name", "file_name", "file_url", "attached_to_name"],
+            fields=["name", "file_name", "file_url", "attached_to_name", "owner", "file_size", "creation"],
             limit_page_length=500,
         )
     except Exception:
@@ -787,21 +978,94 @@ def _files_for(names):
     return grouped
 
 
-def _map_ticket(doc, files, sub_labels=None, comments=None):
+def _mapped_tickets(rows, files, sub_labels, comments):
+    contact_labels = _contact_labels([row.get("contact_person") for row in rows])
+    reporter_names = _reporter_names([row.get("reported_by") for row in rows])
+    return [
+        _map_ticket(
+            row,
+            files.get(row.name, []),
+            sub_labels,
+            comments.get(row.name, []),
+            contact_labels,
+            reporter_names,
+        )
+        for row in rows
+    ]
+
+
+def _contact_labels(names):
+    wanted = []
+    for name in names:
+        text = str(name or "").strip()
+        if text and text not in wanted:
+            wanted.append(text)
+    if not wanted or not frappe.db.exists("DocType", "Contact"):
+        return {}
+    rows = frappe.get_all(
+        "Contact",
+        filters={"name": ["in", wanted]},
+        fields=["name", "full_name"],
+        limit_page_length=len(wanted),
+    )
+    return {row.name: (row.full_name or "").strip() or row.name for row in rows}
+
+
+def _reporter_names(emails):
+    wanted = []
+    for email in emails:
+        text = str(email or "").strip().lower()
+        if "@" in text and text not in wanted:
+            wanted.append(text)
+    if not wanted or not frappe.db.exists("DocType", "User"):
+        return {}
+    found = {}
+    rows = frappe.get_all(
+        "User",
+        filters={"name": ["in", wanted]},
+        fields=["name", "full_name"],
+        limit_page_length=len(wanted),
+    )
+    for row in rows:
+        found[str(row.name).lower()] = (row.full_name or "").strip()
+    missing = [email for email in wanted if email not in found]
+    if missing and frappe.get_meta("User").has_field("email"):
+        rows = frappe.get_all(
+            "User",
+            filters={"email": ["in", missing]},
+            fields=["email", "full_name"],
+            limit_page_length=len(missing),
+        )
+        for row in rows:
+            found[str(row.email).lower()] = (row.full_name or "").strip()
+    return found
+
+
+def _map_ticket(doc, files, sub_labels=None, comments=None, contact_labels=None, reporter_names=None):
     description = _plain(doc.get("description"))
     created = _to_iso(doc.get("reported_datetime") or doc.get("creation"))
     updated = _to_iso(doc.get("modified") or doc.get("reported_datetime") or doc.get("creation"))
     subject = doc.get("subject") or doc.get("name")
     sub_name = doc.get("sub_category") or ""
     sub_labels = sub_labels or {}
+    if contact_labels is None:
+        contact_labels = _contact_labels([doc.get("contact_person")])
+    if reporter_names is None:
+        reporter_names = _reporter_names([doc.get("reported_by")])
+    contact_id = doc.get("contact_person") or ""
+    reported = str(doc.get("reported_by") or "").strip()
     return {
         "id": doc.get("name"),
         "subject": subject,
         "customer": doc.get("customer") or "",
         "customerSite": doc.get("customer_site") or "",
-        "contactPerson": doc.get("contact_person") or "",
+        "contactPerson": contact_id,
+        "managerName": contact_labels.get(contact_id) or "",
         "contactEmail": doc.get("contact_email") or "",
         "contactMobile": doc.get("contact_mobile") or "",
+        "reportedBy": reported,
+        "reportedByName": reporter_names.get(reported.lower()) or "",
+        "managedBySelf": _as_bool(doc.get("managed_by_self"), default=True),
         "customerEquipment": doc.get("customer_equipment") or "",
         "ticketType": doc.get("ticket_type") or "",
         "category": doc.get("category") or "",
@@ -814,7 +1078,7 @@ def _map_ticket(doc, files, sub_labels=None, comments=None):
         "description": description,
         "createdAt": created,
         "updatedAt": updated,
-        "attachments": _ticket_attachments(files, comments),
+        "attachments": _ticket_attachments(files),
         "messages": _thread_messages(comments),
     }
 
@@ -850,12 +1114,8 @@ def _thread_messages(comments):
     return messages
 
 
-def _ticket_attachments(files, comments):
-    used = set()
-    for comment in comments or []:
-        _text, images = _split_comment(comment.get("content"))
-        used.update(image["url"] for image in images)
-    return [item for item in (_map_file(file) for file in files or []) if item and item["url"] not in used]
+def _ticket_attachments(files):
+    return [item for item in (_map_file(file) for file in files or []) if item]
 
 
 def _reply_images(ticket_doctype, ticket, raw):
@@ -978,16 +1238,26 @@ def _unescape_html(value):
 
 def _map_file(file):
     filename = file.get("file_name") or file.get("name") or ""
-    kind = _media_kind(filename, "")
     file_url = file.get("file_url") or ""
-    if not file.get("name") or not kind or not str(file_url).startswith("/"):
+    if not file.get("name") or not str(file_url).startswith("/"):
         return None
+    kind = _media_kind(filename, "") or "file"
+    owner = str(file.get("owner") or "").strip().lower()
+    portal_user = str(frappe.session.user or "").strip().lower()
+    created = file.get("creation")
+    try:
+        size = int(file.get("file_size") or 0)
+    except (TypeError, ValueError):
+        size = 0
     return {
         "id": file.get("name"),
         "name": filename,
         "kind": kind,
         "type": _mime_for(filename, kind),
         "url": file_url,
+        "source": "you" if portal_user and owner == portal_user else "desk",
+        "size": size,
+        "createdAt": _to_iso(created) if created else "",
     }
 
 
@@ -1022,8 +1292,25 @@ def _mime_for(filename, kind):
         "3gp": "video/3gpp",
         "mkv": "video/x-matroska",
         "avi": "video/x-msvideo",
+        "pdf": "application/pdf",
+        "txt": "text/plain",
+        "csv": "text/csv",
+        "doc": "application/msword",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls": "application/vnd.ms-excel",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt": "application/vnd.ms-powerpoint",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "zip": "application/zip",
     }
-    return types.get(ext) or ("video/mp4" if kind == "video" else "image/jpeg")
+    found = types.get(ext)
+    if found:
+        return found
+    if kind == "video":
+        return "video/mp4"
+    if kind == "image":
+        return "image/jpeg"
+    return "application/octet-stream"
 
 
 def _to_html(text):
