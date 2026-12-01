@@ -4,10 +4,8 @@ AnantDV support tickets as an installable app for Frappe / ERPNext v15 and v16. 
 
 After installation:
 
-- `https://<existing-host>/` redirects to `/ticket`
-- `/ticket` is the support app
+- `/ticket` is the support app (the site's existing `/` home page and default app are left unchanged)
 - `/ticket/tickets`, `/ticket/tickets/new`, and ticket chat routes stay on that page
-- The app is the site default app. Signing in on `/ticket/login` returns to the page you asked for
 - Guests sign in on the support login page with their existing ERPNext account. Ticket access follows Service Ticket permissions.
 
 ## Install on the bench that already serves this site

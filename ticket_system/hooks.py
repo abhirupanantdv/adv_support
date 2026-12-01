@@ -7,14 +7,7 @@ app_license = "MIT"
 
 required_apps = ["frappe", "erpnext"]
 
-# Opening the site host lands on /ticket. Nested ticket paths stay on this page.
-home_page = "ticket"
-get_website_user_home_page = "ticket_system.install.get_home_page"
-
-website_redirects = [
-    {"source": "/", "target": "/ticket", "redirect_http_status": 302},
-]
-
+# Nested /ticket paths stay on the ticket page without overriding the site root.
 website_route_rules = [
     {"from_route": "/ticket/<path:app_path>", "to_route": "ticket"},
 ]
