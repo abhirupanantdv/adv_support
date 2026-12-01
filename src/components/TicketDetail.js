@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import AttachmentPanel from "@/components/AttachmentPanel";
 import EmailThread from "@/components/EmailThread";
+import TicketQr from "@/components/TicketQr";
 import { useTickets } from "@/components/TicketsProvider";
 import { IconBack, MissingTicket, PageFrame, PageSkeleton, formatDay } from "@/components/ui";
 
@@ -44,20 +45,25 @@ export default function TicketDetail() {
 
         <article className="mt-6 overflow-hidden rounded-[1.75rem] border border-ink/10 bg-surface">
           <header className="border-b border-ink/10 px-6 py-6 sm:px-8 sm:py-7">
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-mute">Ticket</p>
-            <button
-              type="button"
-              data-tour="ticket-number"
-              onClick={() => copyId(ticket.id)}
-              className="mt-3 inline-flex items-center rounded-full bg-mist px-3 py-1 font-mono text-xs text-mute transition hover:text-ink"
-              title="Copy ticket number"
-            >
-              {ticket.id}
-            </button>
-            <h1 className="mt-4 max-w-3xl font-display text-3xl leading-tight tracking-tight text-balance sm:text-4xl">{ticket.subject}</h1>
-            <p className="mt-3 text-sm text-mute">
-              {[`Reported ${formatDay(ticket.createdAt)}`, `Updated ${formatDay(ticket.updatedAt)}`].join(" · ")}
-            </p>
+            <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-mute">Ticket</p>
+                <button
+                  type="button"
+                  data-tour="ticket-number"
+                  onClick={() => copyId(ticket.id)}
+                  className="mt-3 inline-flex items-center rounded-full bg-mist px-3 py-1 font-mono text-xs text-mute transition hover:text-ink"
+                  title="Copy ticket number"
+                >
+                  {ticket.id}
+                </button>
+                <h1 className="mt-4 max-w-3xl font-display text-3xl leading-tight tracking-tight text-balance sm:text-4xl">{ticket.subject}</h1>
+                <p className="mt-3 text-sm text-mute">
+                  {[`Reported ${formatDay(ticket.createdAt)}`, `Updated ${formatDay(ticket.updatedAt)}`].join(" · ")}
+                </p>
+              </div>
+              <TicketQr ticket={ticket} />
+            </div>
           </header>
 
           {uploadWarning ? <p className="border-b border-ink/10 px-6 py-4 text-sm text-ink sm:px-8">{uploadWarning}</p> : null}

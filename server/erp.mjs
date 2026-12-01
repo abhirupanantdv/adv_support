@@ -496,6 +496,13 @@ async function route(env, req, res, requestUrl) {
     send(res, 200, { tickets: await loadTickets(env) });
     return;
   }
+  const statusPass = pathname.match(/^\/api\/erp\/pass\/([^/]+)$/);
+  if (req.method === "GET" && statusPass) {
+    const token = decodeURIComponent(statusPass[1]);
+    const body = await erp(env, `/api/method/ticket_system.api.ticket_status?token=${encodeURIComponent(token)}`);
+    send(res, 200, body.message ?? body);
+    return;
+  }
   const one = pathname.match(/^\/api\/erp\/tickets\/([^/]+)$/);
   if (req.method === "GET" && one) {
     const ticket = await loadTicket(env, decodeURIComponent(one[1]));

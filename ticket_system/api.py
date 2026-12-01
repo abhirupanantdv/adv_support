@@ -8,6 +8,8 @@ from frappe.query_builder import Criterion
 from frappe.query_builder.functions import Lower
 from frappe.utils.file_manager import save_file
 
+from ticket_system.status_pass import make_status_pass, read_status_pass
+
 DOCTYPES_PATH = Path(__file__).resolve().parent.parent / "config" / "doctypes.json"
 DOCTYPE_KEYS = ("ticket", "customer", "site", "contact", "equipment", "file")
 
@@ -548,6 +550,16 @@ def get_options():
     }
 
 
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+def ticket_status(token=None):
+    if isinstance(token, (list, tuple)):
+        token = token[0] if token else ""
+    name = read_status_pass(token)
+    if not name:
+        return {"ticket": None}
+    return {"ticket": _public_status_card(name)}
+
+
 @frappe.whitelist()
 def get_tickets():
     meta = _ticket_meta()
@@ -1078,8 +1090,61 @@ def _map_ticket(doc, files, sub_labels=None, comments=None, contact_labels=None,
         "description": description,
         "createdAt": created,
         "updatedAt": updated,
+        "statusPass": make_status_pass(doc.get("name")),
         "attachments": _ticket_attachments(files),
         "messages": _thread_messages(comments),
+    }
+
+
+PUBLIC_STATUS_FIELDS = [
+    "name",
+    "subject",
+    "customer",
+    "customer_site",
+    "customer_equipment",
+    "ticket_type",
+    "category",
+    "sub_category",
+    "impact",
+    "priority",
+    "status",
+    "description",
+    "creation",
+    "modified",
+    "reported_datetime",
+]
+
+
+def _public_status_card(name):
+    doctypes = _doctypes()
+    ticket = doctypes["ticket"]
+    if not frappe.db.exists("DocType", ticket) or not frappe.db.exists(ticket, name):
+        return None
+    meta = frappe.get_meta(ticket)
+    fields = _present_fields(meta, PUBLIC_STATUS_FIELDS)
+    row = frappe.db.get_value(ticket, name, fields, as_dict=True)
+    if not row:
+        return None
+    sub_name = row.get("sub_category") or ""
+    labels = _sub_category_labels([sub_name])
+    description = _plain(row.get("description"))
+    if len(description) > 1500:
+        description = description[:1499].rstrip() + "…"
+    return {
+        "id": row.get("name") or name,
+        "subject": row.get("subject") or name,
+        "status": row.get("status") or "",
+        "ticketType": row.get("ticket_type") or "",
+        "category": row.get("category") or "",
+        "subCategory": labels.get(sub_name) or sub_name,
+        "priority": row.get("priority") or "",
+        "impact": row.get("impact") or "",
+        "customer": row.get("customer") or "",
+        "customerSite": row.get("customer_site") or "",
+        "equipment": row.get("customer_equipment") or "",
+        "description": description,
+        "createdAt": _to_iso(row.get("reported_datetime") or row.get("creation")),
+        "updatedAt": _to_iso(row.get("modified") or row.get("reported_datetime") or row.get("creation")),
     }
 
 

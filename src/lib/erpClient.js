@@ -78,6 +78,23 @@ async function siteCall(method, { method: httpMethod = "GET", body, headers } = 
   return readJson(response);
 }
 
+export async function fetchTicketStatus(token) {
+  const encoded = encodeURIComponent(token);
+  if (!ON_SITE) {
+    const response = await fetch(`/api/erp/pass/${encoded}`, { headers: { Accept: "application/json" } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "The status page couldn't be loaded.");
+    return body.ticket || null;
+  }
+  const response = await fetch(`/api/method/ticket_system.api.ticket_status?token=${encoded}`, {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.exc_type || body.exception) throw new Error("The status page couldn't be loaded.");
+  return body.message?.ticket ?? null;
+}
+
 export async function fetchTickets() {
   const body = ON_SITE
     ? await siteCall("get_tickets")

@@ -10,6 +10,7 @@ import Overview from "@/components/Overview";
 import PageTransition from "@/components/PageTransition";
 import TicketDetail from "@/components/TicketDetail";
 import TicketList from "@/components/TicketList";
+import TicketPass from "@/components/TicketPass";
 import TicketsProvider from "@/components/TicketsProvider";
 import { safeReturnPath } from "@/lib/auth";
 
@@ -96,6 +97,7 @@ function SupportRoutes({ location }) {
 export default function App() {
   return (
     <Routes>
+      <Route path="/pass/:token" element={<TicketPass />} />
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/*" element={<RequireAuth />} />
     </Routes>
