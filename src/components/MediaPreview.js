@@ -24,15 +24,18 @@ export function MediaGrid({ items, onRemove, onReplace }) {
                 <button type="button" className="flex aspect-video w-full items-center justify-center bg-ink px-4 text-center text-sm font-medium text-paper" onClick={() => setOpen(item)}>
                   Video attached. Tap to play.
                 </button>
-              ) : item.url ? (
+              ) : item.kind === "image" && item.url ? (
                 <button type="button" className="block w-full" onClick={() => setOpen(item)}>
                   <img src={item.url} alt={item.name || "Photo"} className="aspect-video w-full bg-mist object-contain" />
                 </button>
               ) : (
-                <div className="flex aspect-video w-full items-center justify-center bg-mist px-4 text-center text-sm font-medium">Photo attached</div>
+                <div className="flex aspect-video w-full flex-col items-center justify-center gap-1 bg-mist px-4 text-center">
+                  <span className="text-sm font-semibold tracking-wide">{fileMark(item.name)}</span>
+                  <span className="max-w-full truncate text-xs text-mute">{item.name || "File attached"}</span>
+                </div>
               )}
               <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-paper px-2 py-0.5 text-[11px] font-medium text-ink shadow-sm">
-                {item.kind === "video" ? "Video added" : "Photo added"}
+                {item.kind === "video" ? "Video added" : item.kind === "image" ? "Photo added" : "File added"}
               </span>
             </div>
             <div className="flex items-center gap-2 px-3 py-2">
@@ -41,16 +44,15 @@ export function MediaGrid({ items, onRemove, onReplace }) {
                 <button type="button" className="shrink-0 text-xs text-mute underline-offset-2 hover:text-ink hover:underline" onClick={() => setOpen(item)}>
                   Play
                 </button>
-              ) : (
+              ) : item.kind === "image" ? (
                 <button type="button" className="shrink-0 text-xs text-mute underline-offset-2 hover:text-ink hover:underline" onClick={() => setOpen(item)}>
                   View
                 </button>
-              )}
+              ) : null}
               {onReplace ? (
                 <label className="shrink-0 cursor-pointer text-xs text-mute underline-offset-2 hover:text-ink hover:underline">
                   <input
                     type="file"
-                    accept="image/*,video/*"
                     className="sr-only"
                     onChange={async (event) => {
                       const input = event.currentTarget;
@@ -85,7 +87,14 @@ export function MediaThumb({ item }) {
   if (item.kind === "video") {
     return <video src={previewSrc(item.url)} muted playsInline preload="metadata" className="size-16 shrink-0 rounded-lg bg-ink object-cover" />;
   }
-  return <img src={item.url} alt="" className="size-16 shrink-0 rounded-lg bg-mist object-cover" />;
+  if (item.kind === "image") {
+    return <img src={item.url} alt="" className="size-16 shrink-0 rounded-lg bg-mist object-cover" />;
+  }
+  return (
+    <span className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-mist px-1 text-[10px] font-semibold tracking-wide text-mute">
+      {fileMark(item.name)}
+    </span>
+  );
 }
 
 export function MediaLightbox({ item, onClose }) {
@@ -94,8 +103,18 @@ export function MediaLightbox({ item, onClose }) {
       <div className="flex max-h-full w-full max-w-4xl flex-col gap-3" onClick={(event) => event.stopPropagation()}>
         {item.kind === "video" ? (
           <video src={item.url} controls autoPlay playsInline className="max-h-[80vh] w-full bg-ink" />
-        ) : (
+        ) : item.kind === "image" ? (
           <img src={item.url} alt={item.name || "Photo"} className="max-h-[80vh] w-full object-contain" />
+        ) : (
+          <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-2xl bg-paper px-6 py-10 text-center text-ink">
+            <span className="text-sm font-semibold tracking-wide">{fileMark(item.name)}</span>
+            <span className="max-w-full truncate text-sm">{item.name || "File"}</span>
+            {item.url ? (
+              <a href={item.url} download={item.name || ""} className="text-sm underline-offset-2 hover:underline">
+                Download
+              </a>
+            ) : null}
+          </div>
         )}
         <div className="flex items-center justify-between gap-3 text-sm text-paper">
           <span className="min-w-0 truncate">{item.name}</span>
@@ -111,4 +130,11 @@ export function MediaLightbox({ item, onClose }) {
 function previewSrc(url) {
   if (!url || url.startsWith("blob:") || url.includes("#")) return url;
   return `${url}#t=0.1`;
+}
+
+function fileMark(name) {
+  const base = String(name || "");
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0 || dot === base.length - 1) return "FILE";
+  return base.slice(dot + 1, dot + 5).toUpperCase();
 }

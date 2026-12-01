@@ -8,7 +8,7 @@ import { IconChat, IconPlus, IconTickets, PageFrame, fieldClass, ghostBtn, prima
 
 const MAX_FILES = 10;
 const PHOTO_LIMIT = 10 * 1024 * 1024;
-const VIDEO_LIMIT = 25 * 1024 * 1024;
+const FILE_LIMIT = 25 * 1024 * 1024;
 
 const POINTS = [
   [IconPlus, "It joins your list", "The new ticket shows up with the others. Status comes from the service desk."],
@@ -126,11 +126,10 @@ export default function NewTicketForm() {
       }
       const kind = fileKind(file);
       if (!kind) {
-        problems.push(`${file.name} is not a photo or video.`);
+        problems.push(`${file.name || "That file"} cannot be added.`);
         continue;
       }
-      const limit = kind === "video" ? VIDEO_LIMIT : PHOTO_LIMIT;
-      if (file.size > limit) {
+      if (file.size > sizeLimit(kind)) {
         problems.push(`${file.name} is too large.`);
         continue;
       }
@@ -151,11 +150,10 @@ export default function NewTicketForm() {
     }
     const kind = fileKind(file);
     if (!kind) {
-      setErrors((current) => ({ ...current, attachments: `${file.name} is not a photo or video.` }));
+      setErrors((current) => ({ ...current, attachments: `${file.name || "That file"} cannot be added.` }));
       return;
     }
-    const limit = kind === "video" ? VIDEO_LIMIT : PHOTO_LIMIT;
-    if (file.size > limit) {
+    if (file.size > sizeLimit(kind)) {
       setErrors((current) => ({ ...current, attachments: `${file.name} is too large.` }));
       return;
     }
@@ -358,12 +356,22 @@ function asOptions(value) {
 }
 
 function fileKind(file) {
-  const name = file.name.toLowerCase();
+  const name = (file.name || "").toLowerCase();
   const type = (file.type || "").toLowerCase();
   if (type === "image/svg+xml" || name.endsWith(".svg")) return "";
   if (type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(name)) return "image";
   if (type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg|3gp|mkv|avi)$/.test(name)) return "video";
-  return "";
+  return "file";
+}
+
+function sizeLimit(kind) {
+  return kind === "image" ? PHOTO_LIMIT : FILE_LIMIT;
+}
+
+function kindLabel(kind) {
+  if (kind === "video") return "Video";
+  if (kind === "image") return "Photo";
+  return "File";
 }
 
 async function snapshotFiles(list) {
@@ -437,16 +445,13 @@ function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace,
         }}
         className={`flex w-full flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-6 text-center transition ${over ? "border-ink bg-ink/[0.04]" : "border-ink/20 bg-surface"}`}
       >
-        <span className="text-sm font-medium">{files.length ? "Add another photo or video" : "Add photos or videos"}</span>
+        <span className="text-sm font-medium">{files.length ? "Add another file" : "Add files"}</span>
         <span className="text-xs leading-5 text-mute">
-          Add more than one. Photos under 10 MB, videos under 25 MB. Drop them here, choose from your device, or use Capture screen and Record screen. The photo or video is added to this ticket.
+          Add more than one. Photos under 10 MB, other files under 25 MB. Drop them here, choose from your device, or use Capture screen and Record screen.
         </span>
-        <ScreenCapture captureRef={captureRef} disabled={disabled || full || !!reading} maxBytes={VIDEO_LIMIT} onCapture={(file) => take([file])} onError={setLocalError}>
-          <FilePicker accept="image/*" disabled={disabled || full} onPick={take}>
-            Add photos
-          </FilePicker>
-          <FilePicker accept="video/*" disabled={disabled || full} onPick={take}>
-            Add videos
+        <ScreenCapture captureRef={captureRef} disabled={disabled || full || !!reading} maxBytes={FILE_LIMIT} onCapture={(file) => take([file])} onError={setLocalError}>
+          <FilePicker disabled={disabled || full} onPick={take}>
+            Add files
           </FilePicker>
         </ScreenCapture>
       </div>
@@ -460,7 +465,7 @@ function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace,
             {files.map((item) => (
               <li key={item.id} className="flex items-center gap-3 rounded-lg border border-ink/10 bg-paper px-3 py-2">
                 <span className="inline-flex shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-medium text-paper">
-                  {item.kind === "video" ? "Video" : "Photo"}
+                  {kindLabel(item.kind)}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{item.file.name}</span>
@@ -497,7 +502,7 @@ function FilePicker({ accept, disabled, onPick, children }) {
     <label className={`inline-flex cursor-pointer items-center rounded-full border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium ${disabled ? "cursor-not-allowed opacity-40" : "hover:bg-ink/[0.04]"}`}>
       <input
         type="file"
-        accept={accept}
+        accept={accept || undefined}
         multiple
         disabled={disabled}
         className="sr-only"

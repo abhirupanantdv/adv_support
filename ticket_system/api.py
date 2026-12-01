@@ -732,20 +732,21 @@ def upload_ticket_file():
 
     uploaded = frappe.request.files.get("file") if frappe.request else None
     if not uploaded:
-        frappe.throw(_("Add a photo or a video."))
+        frappe.throw(_("Add a file."))
     filename = uploaded.filename or "attachment"
     mime = (uploaded.content_type or "").split(";")[0].strip()
     content = uploaded.read()
-    kind = _media_kind(filename, mime)
-    if not kind:
-        frappe.throw(_("Add a photo or a video."))
+    if _upload_blocked(filename, mime):
+        frappe.throw(_("This file type cannot be added."))
+    kind = _media_kind(filename, mime) or "file"
     if not content:
         frappe.throw(_("The file is empty."))
-    limit = 25 * 1024 * 1024 if kind == "video" else 10 * 1024 * 1024
+    limit = 10 * 1024 * 1024 if kind == "image" else 25 * 1024 * 1024
     if len(content) > limit:
-        frappe.throw(_("Each video must be under 25 MB.") if kind == "video" else _("Each photo must be under 10 MB."))
+        frappe.throw(_("Each photo must be under 10 MB.") if kind == "image" else _("Each file must be under 25 MB."))
 
-    safe_name = _safe_filename(filename, mime or ("video/mp4" if kind == "video" else "image/jpeg"))
+    fallback = "video/mp4" if kind == "video" else "image/jpeg" if kind == "image" else (mime or "application/octet-stream")
+    safe_name = _safe_filename(filename, fallback)
     file_doc = save_file(safe_name, content, ticket_doctype, ticket, is_private=1)
     mapped = _map_file(file_doc.as_dict())
     if not mapped:
@@ -1326,10 +1327,16 @@ def _map_file(file):
     }
 
 
+def _upload_blocked(filename, mime):
+    lower = str(filename or "").lower()
+    media = str(mime or "").lower()
+    return media == "image/svg+xml" or lower.endswith(".svg")
+
+
 def _media_kind(filename, mime):
     lower = str(filename or "").lower()
     media = str(mime or "").lower()
-    if media == "image/svg+xml" or lower.endswith(".svg"):
+    if _upload_blocked(filename, mime):
         return ""
     if media.startswith("image/") or re.search(r"\.(png|jpe?g|gif|webp|bmp|heic|heif)$", lower):
         return "image"
