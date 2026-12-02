@@ -732,11 +732,11 @@ async function createTicket(env, input) {
 
 async function uploadBuffer(env, docname, { filename, type, buffer }) {
   const kind = mediaKind(filename, type);
-  if (!kind) throw httpError(400, "Add a photo or a video.");
+  if (!kind) throw httpError(400, "This file type cannot be added.");
   if (!buffer.length) throw httpError(400, "The file is empty.");
-  const limit = kind === "video" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
-  if (buffer.length > limit) throw httpError(413, kind === "video" ? "Each video must be under 25 MB." : "Each photo must be under 10 MB.");
-  const safeName = safeFilename(filename, type || (kind === "video" ? "video/mp4" : "image/jpeg"));
+  const limit = kind === "image" ? 10 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (buffer.length > limit) throw httpError(413, kind === "image" ? "Each photo must be under 10 MB." : "Each file must be under 25 MB.");
+  const safeName = safeFilename(filename, type || (kind === "video" ? "video/mp4" : kind === "image" ? "image/jpeg" : "application/octet-stream"));
   const form = new FormData();
   form.append("file", new Blob([buffer], { type: type || "application/octet-stream" }), safeName);
   form.append("doctype", doctypes().ticket);
@@ -909,18 +909,28 @@ async function loadComments(env, names) {
 
 function splitComment(html, byUrl) {
   const images = [];
-  const without = String(html || "").replace(/<(img|video)\b[^>]*>/gi, (tag, element) => {
-    const url = localFileUrl(attr(tag, "src"));
-    if (!url) return tag;
+  const take = (url, name, kind) => {
     const file = byUrl.get(url);
-    const kind = String(element).toLowerCase() === "video" ? "video" : "image";
-    const alt = unescapeHtml(attr(tag, "alt")).trim();
     images.push({
       id: file?.name || "",
       url: file?.name ? `/api/erp/file?name=${encodeURIComponent(file.name)}` : url,
-      name: file?.file_name || alt || (kind === "video" ? "Video" : "Photo"),
+      name: file?.file_name || name,
       kind,
     });
+  };
+  let without = String(html || "").replace(/<(img|video)\b[^>]*>/gi, (tag, element) => {
+    const url = localFileUrl(attr(tag, "src"));
+    if (!url) return tag;
+    const kind = String(element).toLowerCase() === "video" ? "video" : "image";
+    const alt = unescapeHtml(attr(tag, "alt")).trim();
+    take(url, alt || (kind === "video" ? "Video" : "Photo"), kind);
+    return "";
+  });
+  without = without.replace(/<a\b(?=[^>]*\bdata-kind\s*=\s*(?:"file"|'file'))[^>]*>[\s\S]*?<\/a>/gi, (tag) => {
+    const url = localFileUrl(attr(tag, "href"));
+    if (!url) return tag;
+    const name = unescapeHtml(tag.replace(/<[^>]+>/g, "")).trim() || "File";
+    take(url, name, "file");
     return "";
   });
   return { text: plain(without), images };
@@ -1038,8 +1048,8 @@ function mediaKind(filename, type) {
   const mime = String(type || "").toLowerCase();
   if (mime === "image/svg+xml" || lower.endsWith(".svg")) return "";
   if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(lower)) return "image";
-  if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg)$/.test(lower)) return "video";
-  return "";
+  if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg|3gp|mkv|avi)$/.test(lower)) return "video";
+  return "file";
 }
 
 function mimeFor(filename, kind) {
@@ -1059,7 +1069,7 @@ function mimeFor(filename, kind) {
     mov: "video/quicktime",
     ogg: "video/ogg",
   };
-  return types[ext] || (kind === "video" ? "video/mp4" : "image/jpeg");
+  return types[ext] || (kind === "video" ? "video/mp4" : kind === "image" ? "image/jpeg" : "application/octet-stream");
 }
 
 function groupFiles(files) {

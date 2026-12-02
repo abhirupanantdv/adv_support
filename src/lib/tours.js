@@ -59,11 +59,11 @@ const homeSteps = [
     "Open or closed follows weekdays, 9:00 to 18:00 IST. Messages after hours wait until the next morning.",
     { side: "bottom", align: "end" },
   ),
-  step("[data-tour='channels']", "How to reach us", "Chat, email, or a callback. Each tab shows the next step.", { side: "bottom", align: "center" }),
+  step("[data-tour='channels']", "How to reach us", "Chat, email, or a callback. Each card shows the next step.", { side: "bottom", align: "center" }),
   step(
     "[data-tour='chat-fab']",
     "Chat stays in reach",
-    "Opens your latest conversation. If you have no ticket yet, it starts one.",
+    "Opens a chat with your tickets listed on the left. Pick one, and the conversation stays about that request.",
     { side: "top", align: "end" },
     hold,
   ),
@@ -87,6 +87,12 @@ const ticketSteps = [
     "[data-tour='ticket-filters']",
     "Filter by status",
     "Open the status list. Every status from the desk is in the menu, and each row shows how many tickets match.",
+    { side: "bottom", align: "end" },
+  ),
+  step(
+    "[data-tour='ticket-view']",
+    "Two layouts",
+    "List is a single column. Cards spread the same tickets across the page. The choice stays on this browser.",
     { side: "bottom", align: "end" },
   ),
   step(
@@ -165,7 +171,7 @@ const chatSteps = [
   step(
     "[data-tour='chat-compose']",
     "Write a message",
-    "Enter sends. Shift+Enter adds a line. Add a photo from the button, or paste one. A message does not change the ticket status.",
+    "Enter sends. Shift+Enter adds a line. Add a file from the button, or paste one. A message does not change the ticket status.",
     { side: "top", align: "center" },
     hold,
   ),

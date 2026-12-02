@@ -1189,16 +1189,16 @@ def _reply_images(ticket_doctype, ticket, raw):
     if isinstance(items, str):
         items = [part.strip() for part in items.split(",") if part.strip()]
     if not isinstance(items, (list, tuple)):
-        frappe.throw(_("Add a photo."))
+        frappe.throw(_("Add a file."))
     if len(items) > 4:
-        frappe.throw(_("You can add up to 4 photos."))
+        frappe.throw(_("You can add up to 4 files."))
     saved = []
     seen = set()
     user = frappe.session.user
     for item in items:
         name = str(item or "").strip()
         if not name or name in seen or not FILE_NAME.match(name):
-            frappe.throw(_("Add a photo."))
+            frappe.throw(_("Add a file."))
         seen.add(name)
         row = frappe.db.get_value(
             "File",
@@ -1211,12 +1211,12 @@ def _reply_images(ticket_doctype, ticket, raw):
             or row.attached_to_doctype != ticket_doctype
             or row.attached_to_name != ticket
             or str(row.owner or "") != user
-            or _media_kind(row.file_name, "") != "image"
+            or _upload_blocked(row.file_name, "")
         ):
-            frappe.throw(_("Add a photo."))
+            frappe.throw(_("Add a file."))
         url = str(row.file_url or "")
         if not _local_file_url(url):
-            frappe.throw(_("Add a photo."))
+            frappe.throw(_("Add a file."))
         saved.append(row)
     return saved
 
@@ -1224,14 +1224,28 @@ def _reply_images(ticket_doctype, ticket, raw):
 def _reply_html(text, images):
     parts = [_to_html(text)] if text else []
     for row in images:
-        parts.append(
-            f'<p><img src="{_escape_html(row.file_url)}" alt="{_escape_html(row.file_name or "Photo")}"></p>'
-        )
+        kind = _media_kind(row.file_name, "") or "file"
+        url = _escape_html(row.file_url)
+        name = _escape_html(row.file_name or "File")
+        if kind == "image":
+            parts.append(f'<p><img src="{url}" alt="{name}"></p>')
+        elif kind == "video":
+            parts.append(f'<p><video src="{url}"></video></p>')
+        else:
+            parts.append(f'<p><a href="{url}" data-kind="file">{name}</a></p>')
     return "".join(parts)
 
 
 _MEDIA_TAG = re.compile(r"<(img|video)\b[^>]*>", re.I)
-_IMG_ATTR = re.compile(r"""\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_FILE_LINK = re.compile(r"""<a\b(?=[^>]*\bdata-kind\s*=\s*(?:"file"|'file'))[^>]*>.*?</a>""", re.I | re.S)
+_IMG_ATTR = re.compile(r"""\b(src|alt|href)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+
+
+def _tag_attrs(tag):
+    attrs = {}
+    for attr in _IMG_ATTR.finditer(tag):
+        attrs[attr.group(1).lower()] = attr.group(2) if attr.group(2) is not None else attr.group(3)
+    return attrs
 
 
 def _split_comment(html):
@@ -1239,9 +1253,7 @@ def _split_comment(html):
 
     def repl(match):
         kind = "video" if match.group(1).lower() == "video" else "image"
-        attrs = {}
-        for attr in _IMG_ATTR.finditer(match.group(0)):
-            attrs[attr.group(1).lower()] = attr.group(2) if attr.group(2) is not None else attr.group(3)
+        attrs = _tag_attrs(match.group(0))
         url = _local_file_url(attrs.get("src") or "")
         if not url:
             return match.group(0)
@@ -1249,7 +1261,18 @@ def _split_comment(html):
         images.append({"url": url, "name": name, "kind": kind})
         return ""
 
+    def file_repl(match):
+        tag = match.group(0)
+        attrs = _tag_attrs(tag)
+        url = _local_file_url(attrs.get("href") or "")
+        if not url:
+            return tag
+        name = _plain(re.sub(r"^<a\b[^>]*>|</a>$", "", tag, flags=re.I)) or "File"
+        images.append({"url": url, "name": name, "kind": "file"})
+        return ""
+
     without = _MEDIA_TAG.sub(repl, str(html or ""))
+    without = _FILE_LINK.sub(file_repl, without)
     return _plain(without), images
 
 

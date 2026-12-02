@@ -14,7 +14,7 @@ export function useTickets() {
 export default function TicketsProvider({ children }) {
   const [tickets, setTickets] = useState([]);
   const [statuses, setStatuses] = useState([]);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState(null);
   const [now, setNow] = useState(null);
   const [hydrated, setHydrated] = useState(false);
   const [showSplash, setShowSplash] = useState(false);
@@ -49,7 +49,7 @@ export default function TicketsProvider({ children }) {
     let cancelled = false;
     reloadTickets()
       .catch((error) => {
-        if (!cancelled) setToast(error.message);
+        if (!cancelled) setToast({ tone: "danger", message: error.message });
       })
       .finally(() => {
         if (cancelled) return;
@@ -65,7 +65,7 @@ export default function TicketsProvider({ children }) {
 
   useEffect(() => {
     if (!toast) return undefined;
-    const id = setTimeout(() => setToast(""), 2600);
+    const id = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(id);
   }, [toast]);
 
@@ -74,7 +74,7 @@ export default function TicketsProvider({ children }) {
     for (const file of files) {
       const uploaded = await uploadTicketFile(id, file);
       const fileId = uploaded?.file?.id;
-      if (!fileId) throw new Error("The photo was not saved.");
+      if (!fileId) throw new Error("The file was not saved.");
       images.push(fileId);
     }
     const body = await postReply(id, text, images);
@@ -113,18 +113,18 @@ export default function TicketsProvider({ children }) {
   const refreshTickets = useCallback(async () => {
     try {
       await reloadTickets();
-      setToast("Tickets reloaded");
+      setToast({ tone: "ok", message: "Tickets reloaded" });
     } catch (error) {
-      setToast(error.message);
+      setToast({ tone: "danger", message: error.message });
     }
   }, [reloadTickets]);
 
   const copyId = useCallback(async (id) => {
     try {
       await navigator.clipboard.writeText(id);
-      setToast(`Copied ${id}`);
+      setToast({ tone: "ok", message: `Copied ${id}` });
     } catch {
-      setToast("Couldn't copy the ticket number");
+      setToast({ tone: "danger", message: "Couldn't copy the ticket number" });
     }
   }, []);
 
@@ -148,10 +148,12 @@ export default function TicketsProvider({ children }) {
       {showSplash ? <LoadingScreen /> : children}
       {toast ? (
         <div
-          role="status"
-          className="cove-in fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-paper shadow-[0_12px_40px_rgba(9,31,43,0.28)]"
+          role={toast.tone === "danger" ? "alert" : "status"}
+          className={`cove-in fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-full px-4 py-2 text-sm shadow-[0_12px_40px_rgba(9,31,43,0.28)] ${
+            toast.tone === "danger" ? "bg-danger/15 text-danger ring-1 ring-danger/25" : "bg-ink text-paper"
+          }`}
         >
-          {toast}
+          {toast.message}
         </div>
       ) : null}
     </TicketsContext.Provider>

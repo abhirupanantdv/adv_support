@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import DocumentTitle from "@/components/DocumentTitle";
 import Logo from "@/components/Logo";
 import { fetchTicketStatus } from "@/lib/erpClient";
+import { StatusPill } from "@/components/ui";
 
 const REFRESH_MS = 15000;
 
@@ -50,7 +51,7 @@ export default function TicketPass() {
     <div className="flex min-h-dvh flex-col">
       <DocumentTitle title={title} />
       <header className="flex h-16 shrink-0 items-center justify-between gap-4 bg-brand px-5 text-white sm:px-8">
-        <Logo className="h-8 w-auto sm:h-9" />
+        <Logo className="h-9 w-auto sm:h-10" />
         <p className="text-xs uppercase tracking-[0.18em] text-white/60">Ticket status</p>
       </header>
       <main className="flex flex-1 justify-center px-4 py-8 sm:px-6 sm:py-12">
@@ -66,8 +67,6 @@ export default function TicketPass() {
 }
 
 function PassCard({ ticket }) {
-  const tone = statusTone(ticket.status);
-  const dot = tone === "closed" ? "bg-white/45" : tone === "wait" ? "bg-amber" : "bg-cyan";
   const facts = [
     ["Type", ticket.ticketType],
     ["Category", ticket.category],
@@ -90,13 +89,10 @@ function PassCard({ ticket }) {
           <p className="font-mono text-xs text-white/80">{ticket.id}</p>
         </div>
         <h1 className="mt-5 font-display text-[2rem] leading-[1.15] tracking-tight text-balance">{ticket.subject}</h1>
-        <div className="mt-6 flex items-center gap-3">
-          <span className={`size-2.5 shrink-0 rounded-full ${dot} ${tone === "open" ? "motion-safe:animate-pulse" : ""}`} aria-hidden="true" />
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.16em] text-white/50">Current status</p>
-            <p className="mt-0.5 text-xl font-medium" aria-live="polite">
-              {ticket.status || "Not set"}
-            </p>
+        <div className="mt-6">
+          <p className="text-[11px] uppercase tracking-[0.16em] text-white/50">Current status</p>
+          <div className="mt-2" aria-live="polite">
+            <StatusPill status={ticket.status || "Not set"} live />
           </div>
         </div>
         <p className="mt-3 text-sm leading-6 text-white/70">{statusNote(ticket.status)}</p>
@@ -157,13 +153,6 @@ function PassNotice({ title, body }) {
       <p className="mt-3 text-sm leading-7 text-mute">{body}</p>
     </article>
   );
-}
-
-function statusTone(status) {
-  const value = (status || "").toLowerCase();
-  if (/(closed|resolved|cancelled|canceled)/.test(value)) return "closed";
-  if (/(wait|hold|pending)/.test(value)) return "wait";
-  return "open";
 }
 
 function statusNote(status) {

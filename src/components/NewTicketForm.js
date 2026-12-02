@@ -4,7 +4,7 @@ import { fetchOptions } from "@/lib/erpClient";
 import { MediaGrid } from "@/components/MediaPreview";
 import { ScreenCapture } from "@/components/ScreenCapture";
 import { useTickets } from "@/components/TicketsProvider";
-import { IconChat, IconPlus, IconTickets, PageFrame, fieldClass, ghostBtn, primaryBtn } from "@/components/ui";
+import { IconChat, IconPlus, IconTickets, PageFrame, alertClass, fieldClass, fieldErrorClass, ghostBtn, primaryBtn } from "@/components/ui";
 
 const MAX_FILES = 10;
 const PHOTO_LIMIT = 10 * 1024 * 1024;
@@ -210,7 +210,7 @@ export default function NewTicketForm() {
     <PageFrame>
       <div className="cove-in">
         <h1 className="font-display text-3xl tracking-tight text-balance sm:text-4xl">Tell us what you need.</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">These are the Service Ticket fields. Creating the ticket writes them on the service desk.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">Submitting opens the ticket on the service desk. You can follow every reply from your list.</p>
 
         <ul className="mt-5 grid gap-4 border-y border-ink/10 py-4 sm:grid-cols-3">
           {POINTS.map(([Icon, title, body]) => (
@@ -228,6 +228,9 @@ export default function NewTicketForm() {
           <FormSection title="Ticket">
             <TextField label="Subject" id="subject" data-tour="field-subject" inputRef={subjectRef} value={form.subject} error={errors.subject} onChange={(value) => setField("subject", value)} placeholder="Short summary" maxLength={140} />
             <TextArea label="Description" id="description" data-tour="field-description" value={form.description} onChange={(value) => setField("description", value)} placeholder="What happened" rows={5} />
+          </FormSection>
+
+          <FormSection title="Classification">
             <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
               <SelectField label="Ticket Type" id="ticket-type" value={form.ticketType} onChange={(value) => setField("ticketType", value)} choices={options?.ticketTypes || []} placeholder="No ticket type" />
               <SelectField label="Category" id="category" value={form.category} onChange={(value) => setField("category", value)} options={options?.ticketCategories || []} placeholder="No category" />
@@ -273,7 +276,7 @@ export default function NewTicketForm() {
           </FormSection>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            {errors.form ? <p className="mr-auto text-sm text-ink">{errors.form}</p> : null}
+            {errors.form ? <p role="alert" className={`mr-auto ${alertClass}`}>{errors.form}</p> : null}
             <Link to="/tickets" className={ghostBtn}>
               Cancel
             </Link>
@@ -456,7 +459,11 @@ function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace,
         </ScreenCapture>
       </div>
       {reading ? <p className="mt-3 text-sm font-medium">Adding {reading}</p> : null}
-      {localError || error ? <p className="mt-3 text-sm font-medium">{localError || error}</p> : null}
+      {localError || error ? (
+        <p role="alert" className={`mt-3 ${alertClass}`}>
+          {localError || error}
+        </p>
+      ) : null}
       {files.length ? (
         <div ref={listRef} className="mt-3 rounded-xl border border-ink/15 bg-mist/70 p-3" aria-live="polite">
           <p className="text-sm font-semibold">{files.length === 1 ? "1 file added" : `${files.length} files added`}</p>
@@ -548,7 +555,7 @@ function Field({ label, id, error, className = "", children }) {
         {label}
       </label>
       {children}
-      {error ? <p className="mt-1.5 text-xs text-ink">{error}</p> : null}
+      {error ? <p className="mt-1.5 text-xs text-danger">{error}</p> : null}
     </div>
   );
 }
@@ -556,7 +563,7 @@ function Field({ label, id, error, className = "", children }) {
 function TextField({ label, id, value, onChange, error, inputRef, className, ...props }) {
   return (
     <Field label={label} id={id} error={error} className={className}>
-      <input id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? "border-ink ring-4 ring-ink/10" : ""}`} {...props} />
+      <input id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? fieldErrorClass : ""}`} {...props} />
     </Field>
   );
 }
@@ -573,7 +580,7 @@ function SelectField({ label, id, value, onChange, options, choices, placeholder
   const items = options || (choices || []).map((item) => ({ name: item, label: item }));
   return (
     <Field label={label} id={id} error={error} className={className}>
-      <select id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? "border-ink ring-4 ring-ink/10" : ""}`} {...props}>
+      <select id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? fieldErrorClass : ""}`} {...props}>
         <option value="">{placeholder}</option>
         {items.map((item) => (
           <option key={item.name} value={item.name}>

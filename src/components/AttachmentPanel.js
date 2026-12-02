@@ -8,7 +8,7 @@ const FILTERS = [
   { id: "desk", label: "Desk" },
 ];
 
-export default function AttachmentPanel({ items }) {
+export default function AttachmentPanel({ items, hideHeader = false }) {
   const files = items || [];
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("all");
@@ -30,13 +30,17 @@ export default function AttachmentPanel({ items }) {
 
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">Files</h2>
-        <span className="rounded-full bg-surface px-2.5 py-1 text-xs tabular-nums text-mute">
-          {files.length === 1 ? "1 file" : `${files.length} files`}
-        </span>
-      </div>
-      <p className="mt-1 text-xs leading-5 text-mute">Yours, and files the service desk sent.</p>
+      {hideHeader ? null : (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Files</h2>
+            <span className="rounded-full bg-surface px-2.5 py-1 text-xs tabular-nums text-mute">
+              {files.length === 1 ? "1 file" : `${files.length} files`}
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-mute">Yours, and files the service desk sent.</p>
+        </>
+      )}
 
       {!files.length ? (
         <p className="mt-4 rounded-2xl border border-dashed border-ink/15 bg-surface/70 px-3 py-8 text-center text-sm leading-6 text-mute">
@@ -75,7 +79,7 @@ export default function AttachmentPanel({ items }) {
           </div>
 
           {visible.length ? (
-            <ul className="mt-3 max-h-[min(36rem,70vh)] space-y-2 overflow-y-auto pr-1">
+            <ul className="hide-scroll mt-3 space-y-2">
               {visible.map((item) => (
                 <AttachmentRow key={item.id || item.url || item.name} item={item} onView={() => setOpen(item)} />
               ))}

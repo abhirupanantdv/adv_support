@@ -1,16 +1,80 @@
 import { Link } from "react-router-dom";
 
 export const primaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-paper transition hover:bg-ink-soft active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center justify-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-medium text-white transition hover:bg-accent-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40";
 export const ghostBtn =
   "inline-flex items-center justify-center gap-2 rounded-full border border-ink/15 bg-surface px-4 py-2.5 text-sm font-medium text-ink transition hover:bg-ink/[0.04] active:scale-[0.98]";
+export const alertClass = "rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger";
 export const fieldClass =
-  "w-full rounded-xl border border-ink/15 bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink/35 focus:border-ink focus:ring-4 focus:ring-ink/10";
+  "w-full rounded-xl border border-ink/15 bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink/35 focus:border-accent focus:ring-4 focus:ring-accent/20";
+export const fieldErrorClass = "border-danger! focus:border-danger! focus:ring-danger/20!";
+
+export function statusTone(status) {
+  const value = (status || "").toLowerCase();
+  if (/(closed|resolved|cancelled|canceled)/.test(value)) return "closed";
+  if (/(wait|hold|pending)/.test(value)) return "wait";
+  return "open";
+}
+
+export function priorityTone(priority) {
+  const value = (priority || "").toLowerCase();
+  if (!value) return "";
+  if (value.startsWith("p1") || value.startsWith("p2") || /(critical|high|urgent)/.test(value)) return "high";
+  if (value.startsWith("p4") || value === "low") return "low";
+  return "mid";
+}
+
+function statusDot(tone) {
+  if (tone === "closed") return "bg-ink/30";
+  if (tone === "wait") return "bg-amber";
+  return "bg-accent";
+}
+
+function priorityDot(tone) {
+  if (tone === "high") return "bg-accent";
+  if (tone === "low") return "bg-ink/30";
+  return "bg-accent/55";
+}
+
+export function StatusPill({ status, live = false }) {
+  if (!status?.trim()) return null;
+  const tone = statusTone(status);
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-surface px-3 py-1.5 text-sm font-medium text-ink">
+      <span
+        className={`size-2 rounded-full ${statusDot(tone)} ${live && tone === "open" ? "motion-safe:animate-pulse" : ""}`}
+        aria-hidden="true"
+      />
+      {status}
+    </span>
+  );
+}
+
+export function PriorityPill({ priority }) {
+  const label = priority?.trim();
+  if (!label) return null;
+  return (
+    <span className="inline-flex items-center gap-2 rounded-full border border-ink/10 bg-surface px-3 py-1.5 text-sm font-medium text-ink">
+      <span className={`size-1.5 rounded-full ${priorityDot(priorityTone(label))}`} aria-hidden="true" />
+      {label}
+    </span>
+  );
+}
+
+export function Mark({ tone, children }) {
+  const dot = tone === "high" ? "bg-accent" : tone === "low" ? "bg-ink/30" : "bg-accent/55";
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
 
 export const pagePad = "px-6 sm:px-10 lg:px-20";
 
 export function PageFrame({ children }) {
-  return <div className={`flex w-full flex-col ${pagePad} pb-8 pt-24 lg:pb-10 lg:pt-28`}>{children}</div>;
+  return <div className={`flex w-full min-w-0 max-w-full flex-col ${pagePad} pb-8 pt-24 lg:pb-10 lg:pt-28`}>{children}</div>;
 }
 
 export function PageSkeleton() {
@@ -68,6 +132,14 @@ export function IconSearch({ className }) {
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16.5 20 20.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconClip({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M8.5 12.5 14 7a3.2 3.2 0 0 1 4.5 4.5l-7.2 7.2a4.4 4.4 0 0 1-6.2-6.2l7-7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

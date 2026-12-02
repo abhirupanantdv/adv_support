@@ -1,19 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { fetchOptions } from "@/lib/erpClient";
-import { CHANNELS, byUpdated } from "@/lib/tickets";
+import { byUpdated } from "@/lib/tickets";
 import { useTickets } from "@/components/TicketsProvider";
 // import HomeFaq from "@/components/HomeFaq";
-import { IconChat, IconMail, IconPhone, IconSearch, IconTickets, ghostBtn, pagePad } from "@/components/ui";
-
-const supportPrimaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-[#087E83] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#06686c] active:scale-[0.98]";
-
-const CHANNEL_ICONS = {
-  chat: IconChat,
-  email: IconMail,
-  call: IconPhone,
-};
+import SupportChat from "@/components/SupportChat";
+import { IconChat, IconMail, IconPhone, IconSearch, pagePad, primaryBtn } from "@/components/ui";
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const OPEN_MINUTES = 9 * 60;
@@ -49,8 +41,8 @@ export default function Overview() {
   const navigate = useNavigate();
   const [issueQuery, setIssueQuery] = useState("");
   const [issues, setIssues] = useState([]);
-  const [channel, setChannel] = useState("chat");
   const [now, setNow] = useState(() => new Date());
+  const [chatOpen, setChatOpen] = useState(false);
   const latest = [...tickets].sort(byUpdated)[0];
   const chatHref = latest ? `/tickets/${latest.id}/chat` : "/tickets/new";
   const desk = deskStatus(now);
@@ -95,7 +87,7 @@ export default function Overview() {
 
   return (
     <div className="support-page min-h-full">
-      <section className="relative z-30 flex min-h-[32rem] w-full items-center justify-center overflow-visible sm:min-h-[42rem] lg:min-h-[min(100dvh,56rem)]">
+      <section className="relative z-30 flex min-h-[28rem] w-full items-center justify-center overflow-visible">
         <img src={`${import.meta.env.BASE_URL}hero-support.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover object-center" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(9,31,43,0.62),rgba(9,31,43,0.28)_58%,rgba(9,31,43,0.5))]" />
         <div className={`relative z-10 w-full ${pagePad} py-16 text-center text-white`}>
@@ -104,13 +96,13 @@ export default function Overview() {
             <form data-tour="home-search" data-search-anchor onSubmit={onSearch} className="flex w-full items-center rounded-full bg-white px-4 text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="search">
               <IconSearch className="size-4 shrink-0 text-[#607787]" />
               <label className="sr-only" htmlFor="support-search">
-                Issue category
+                Search an issue
               </label>
               <input
                 id="support-search"
                 value={issueQuery}
                 onChange={(event) => setIssueQuery(event.target.value)}
-                placeholder="Issue category"
+                placeholder="Search an issue, such as VPN or printer"
                 autoComplete="off"
                 className="h-14 w-full bg-transparent px-3 text-base text-[#102A38] outline-none placeholder:text-[#607787]"
               />
@@ -121,7 +113,7 @@ export default function Overview() {
             {q ? (
               <div className="absolute inset-x-0 top-full z-[80] mt-3 overflow-hidden rounded-2xl bg-white text-left text-[#102A38] shadow-[0_16px_40px_rgba(7,31,43,0.28)]" role="listbox" aria-label="Matching issues">
                 {matches.length ? (
-                  <ul className="max-h-80 overflow-y-auto">
+                  <ul className="thin-scroll max-h-80 overflow-y-auto">
                     {matches.map((issue) => (
                       <li key={issue.name} className="border-b border-[#102A38]/10 last:border-b-0">
                         <Link to={issueHref(issue)} className="block px-4 py-3 transition hover:bg-[#F1F6F6]">
@@ -155,7 +147,7 @@ export default function Overview() {
               </p>
             </div>
             <p data-tour="desk-status" className="inline-flex items-center gap-2 text-sm" role="status">
-              <span className={`size-2 shrink-0 rounded-full ${desk.open ? "bg-[#087E83]" : "bg-ink/25"}`} aria-hidden="true" />
+              <span className={`size-2 shrink-0 rounded-full ${desk.open ? "bg-accent" : "bg-ink/25"}`} aria-hidden="true" />
               <span className="font-medium">{desk.open ? "Open now" : "Closed now"}</span>
               <span className="text-mute">{desk.next}</span>
             </p>
@@ -163,6 +155,7 @@ export default function Overview() {
 
           <dl className="mt-10 grid gap-4 md:grid-cols-3">
             <div className="rounded-2xl bg-white p-6">
+              <span className="mb-4 block h-1 w-8 rounded-full bg-accent" aria-hidden="true" />
               <dt className="text-sm font-semibold">Operating hours</dt>
               <dd className="mt-3 text-sm leading-6 text-mute">
                 Monday–Friday
@@ -173,6 +166,7 @@ export default function Overview() {
               </dd>
             </div>
             <div className="rounded-2xl bg-white p-6">
+              <span className="mb-4 block h-1 w-8 rounded-full bg-accent" aria-hidden="true" />
               <dt className="text-sm font-semibold">Contact</dt>
               <dd className="mt-3 space-y-2 text-sm">
                 <a href="mailto:support@anantdv.com" className="block font-medium hover:underline">
@@ -187,6 +181,7 @@ export default function Overview() {
               </dd>
             </div>
             <div className="rounded-2xl bg-white p-6">
+              <span className="mb-4 block h-1 w-8 rounded-full bg-accent" aria-hidden="true" />
               <dt className="text-sm font-semibold">Expected response</dt>
               <dd className="mt-3 text-sm leading-6 text-mute">
                 Chat, email, and tickets are answered during desk hours. Messages sent after 18:00 IST, or on the weekend, are picked up the next weekday morning. Callbacks are placed only between 9:00 and 18:00 IST on weekdays.
@@ -201,79 +196,50 @@ export default function Overview() {
       <section className="w-full bg-[#EAF1F2]">
         <div className={`${pagePad} pt-14 pb-28 sm:pt-16 sm:pb-32`}>
           <h2 className="text-center font-display text-4xl tracking-tight sm:text-5xl">Connect with us</h2>
-          <div data-tour="channels" className="mt-8 flex items-end justify-center gap-6 border-b border-ink/10 sm:gap-10" role="tablist" aria-label="Contact options">
-            {CHANNELS.map((item) => {
-              const on = channel === item.id;
-              const Icon = CHANNEL_ICONS[item.id];
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => setChannel(item.id)}
-                  className={`-mb-px inline-flex items-center gap-2 border-b-2 px-1 pb-3 text-sm font-medium transition ${
-                    on ? "border-ink text-ink" : "border-transparent text-mute hover:text-ink"
-                  }`}
-                >
-                  <Icon className="size-4" />
-                  {item.label}
+          <div data-tour="channels" className="mx-auto mt-10 grid max-w-5xl gap-4 md:grid-cols-3">
+            <article className="flex flex-col rounded-2xl bg-white p-6">
+              <IconChat className="size-5 text-accent" />
+              <h3 className="mt-3 text-sm font-semibold">Chat</h3>
+              <p className="mt-2 flex-1 text-sm leading-6 text-mute">
+                {latest
+                  ? "Continue the latest conversation, or open a ticket if this is something new."
+                  : "Start a conversation. It stays with the ticket, and you can leave it closed until you want it."}
+              </p>
+              {latest ? (
+                <button type="button" className={`${primaryBtn} mt-5 self-start`} onClick={() => setChatOpen(true)}>
+                  <IconChat className="size-4" />
+                  Open chat
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="mx-auto mt-8 flex min-h-40 max-w-xl flex-col items-center text-center" role="tabpanel">
-            {channel === "chat" ? (
-              <>
-                <p className="text-sm leading-6 text-mute">
-                  {latest
-                    ? "Continue the latest conversation, or open a ticket if this is something new."
-                    : "Start a conversation. It stays with the ticket, and you can leave it closed until you want it."}
-                </p>
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  <Link to={chatHref} className={supportPrimaryBtn}>
-                    <IconChat className="size-4" />
-                    {latest ? "Open chat" : "Start chat"}
-                  </Link>
-                  <Link to="/tickets" className={ghostBtn}>
-                    <IconTickets className="size-4" />
-                    Your tickets
-                  </Link>
-                </div>
-              </>
-            ) : null}
-            {channel === "email" ? (
-              <>
-                <p className="text-sm leading-6 text-mute">Write the desk directly. Mention the ticket number if you already have one.</p>
-                <a href="mailto:support@anantdv.com" className={`${supportPrimaryBtn} mt-5`}>
-                  <IconMail className="size-4" />
-                  support@anantdv.com
-                </a>
-              </>
-            ) : null}
-            {channel === "call" ? (
-              <>
-                <p className="text-sm leading-6 text-mute">The desk takes callbacks on weekdays, 9:00–18:00 IST. Leave a ticket and we will call you back.</p>
-                <Link to="/tickets/new" className={`${supportPrimaryBtn} mt-5`}>
-                  <IconPhone className="size-4" />
-                  Request a callback
+              ) : (
+                <Link to="/tickets/new" className={`${primaryBtn} mt-5 self-start`}>
+                  <IconChat className="size-4" />
+                  Start chat
                 </Link>
-              </>
-            ) : null}
+              )}
+            </article>
+            <article className="flex flex-col rounded-2xl bg-white p-6">
+              <IconMail className="size-5 text-accent" />
+              <h3 className="mt-3 text-sm font-semibold">Email</h3>
+              <p className="mt-2 flex-1 text-sm leading-6 text-mute">Write the desk directly. Mention the ticket number if you already have one.</p>
+              <a href="mailto:support@anantdv.com" className={`${primaryBtn} mt-5 self-start`}>
+                <IconMail className="size-4" />
+                support@anantdv.com
+              </a>
+            </article>
+            <article className="flex flex-col rounded-2xl bg-white p-6">
+              <IconPhone className="size-5 text-accent" />
+              <h3 className="mt-3 text-sm font-semibold">Call</h3>
+              <p className="mt-2 flex-1 text-sm leading-6 text-mute">The desk takes callbacks on weekdays, 9:00–18:00 IST. Leave a ticket and we will call you back.</p>
+              <Link to="/tickets/new" className={`${primaryBtn} mt-5 self-start`}>
+                <IconPhone className="size-4" />
+                Request a callback
+              </Link>
+            </article>
           </div>
         </div>
       </section>
 
-      <Link
-        to={chatHref}
-        data-tour="chat-fab"
-        className="fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full bg-[#087E83] text-white shadow-[0_12px_30px_rgba(8,126,131,0.35)] ring-4 ring-white/70"
-        aria-label="Chat with us"
-        title="Chat with us"
-      >
-        <IconChat className="size-6" />
-      </Link>
+      <SupportChat open={chatOpen} onOpenChange={setChatOpen} />
     </div>
   );
 }

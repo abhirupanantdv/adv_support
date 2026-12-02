@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { formatWhen, matchesFilter } from "@/lib/tickets";
 import { useTickets } from "@/components/TicketsProvider";
-import { IconPlus, IconSearch, IconTickets, PageFrame, fieldClass, primaryBtn } from "@/components/ui";
+import { IconPlus, IconSearch, IconTickets, PageFrame, PriorityPill, StatusPill, fieldClass, primaryBtn } from "@/components/ui";
 import { MediaThumb } from "@/components/MediaPreview";
 
 function statusFilters(statuses, tickets) {
@@ -22,11 +22,72 @@ function filterLabel(id) {
   return id === "all" ? "All" : id;
 }
 
+const VIEW_KEY = "cove.ticket.view";
+
+function storedView() {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "cards" ? "cards" : "list";
+  } catch {
+    return "list";
+  }
+}
+
 function IconChevron({ className }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+function IconList({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M9 7h11M9 12h11M9 17h11" strokeLinecap="round" />
+      <path d="M5 7h.01M5 12h.01M5 17h.01" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconCards({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+
+const VIEWS = [
+  { id: "list", label: "List", icon: IconList },
+  { id: "cards", label: "Cards", icon: IconCards },
+];
+
+function ViewSwitch({ view, onView }) {
+  return (
+    <div data-tour="ticket-view" role="group" aria-label="Ticket layout" className="inline-flex shrink-0 rounded-full border border-ink/15 bg-mist p-1">
+      {VIEWS.map((option) => {
+        const on = view === option.id;
+        const Icon = option.icon;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={on}
+            aria-label={option.label}
+            onClick={() => onView(option.id)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${
+              on ? "bg-accent text-white" : "text-mute hover:text-ink"
+            }`}
+          >
+            <Icon className="size-4" />
+            <span className="sr-only sm:not-sr-only">{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -123,6 +184,16 @@ export default function TicketList() {
   const filters = statusFilters(statuses, tickets);
   const filter = filters.includes(requested) ? requested : "all";
   const [query, setQuery] = useState(requestedQuery);
+  const [view, setView] = useState(storedView);
+
+  function onView(next) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* Storage can be unavailable in private mode. */
+    }
+  }
 
   useEffect(() => {
     setQuery(requestedQuery);
@@ -175,7 +246,10 @@ export default function TicketList() {
             </button>
           ) : null}
         </div>
-        <StatusFilter filters={filters} filter={filter} tickets={tickets} query={query} onFilter={onFilter} />
+        <div className="flex flex-wrap items-center justify-between gap-3 lg:justify-end">
+          <ViewSwitch view={view} onView={onView} />
+          <StatusFilter filters={filters} filter={filter} tickets={tickets} query={query} onFilter={onFilter} />
+        </div>
       </div>
 
       {!hydrated ? (
@@ -196,11 +270,19 @@ export default function TicketList() {
           </button>
         </div>
       ) : (
-        <ul data-tour="ticket-list" className="border-b border-ink/10">
-          {filtered.map((ticket) => (
-            <TicketRow key={ticket.id} ticket={ticket} now={now} />
-          ))}
-        </ul>
+        view === "cards" ? (
+          <ul data-tour="ticket-list" className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((ticket) => (
+              <TicketCard key={ticket.id} ticket={ticket} now={now} />
+            ))}
+          </ul>
+        ) : (
+          <ul data-tour="ticket-list" className="border-b border-ink/10">
+            {filtered.map((ticket) => (
+              <TicketRow key={ticket.id} ticket={ticket} now={now} />
+            ))}
+          </ul>
+        )
       )}
 
       <button type="button" data-tour="restore-samples" onClick={refreshTickets} className="mt-8 self-start text-xs text-mute transition hover:text-ink">
@@ -214,21 +296,52 @@ function mediaPreview(ticket) {
   return ticket.attachments?.find((item) => item.kind === "image" || item.kind === "video") || null;
 }
 
+function ticketMeta(ticket) {
+  return [ticket.category, ticket.subCategoryLabel || ticket.subCategory].filter(Boolean).join(" · ");
+}
+
+function TicketCard({ ticket, now }) {
+  const status = ticket.status || ticket.erpStatus;
+  const meta = ticketMeta(ticket);
+  return (
+    <li className="min-w-0">
+      <Link to={`/tickets/${ticket.id}`} className="flex h-full flex-col rounded-2xl border border-ink/10 bg-surface p-5 transition hover:bg-mist">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="font-mono text-xs text-mute">{ticket.id}</span>
+          <span className="shrink-0 text-xs text-mute">{formatWhen(ticket.updatedAt, now)}</span>
+        </span>
+        <span className="mt-3 line-clamp-2 text-lg font-medium leading-snug">{ticket.subject}</span>
+        {meta ? <span className="mt-2 line-clamp-1 text-sm text-mute">{meta}</span> : null}
+        {status || ticket.priority ? (
+          <span className="mt-4 flex flex-wrap items-center gap-2">
+            {status ? <StatusPill status={status} /> : null}
+            {ticket.priority ? <PriorityPill priority={ticket.priority} /> : null}
+          </span>
+        ) : null}
+      </Link>
+    </li>
+  );
+}
+
 function TicketRow({ ticket, now }) {
   const preview = mediaPreview(ticket);
+  const status = ticket.status || ticket.erpStatus;
   return (
     <li className="border-b border-ink/10 last:border-b-0">
-      <Link to={`/tickets/${ticket.id}`} className="flex items-start gap-4 py-5 transition hover:text-ink">
-        {preview ? <MediaThumb item={preview} /> : <IconTickets className="mt-0.5 size-4 shrink-0 text-mute" />}
+      <Link to={`/tickets/${ticket.id}`} className="-mx-3 flex items-start gap-4 rounded-xl px-3 py-5 transition hover:bg-mist">
+        {preview ? <MediaThumb item={preview} /> : <IconTickets className="mt-1 size-4 shrink-0 text-mute" />}
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-4">
             <span className="font-mono text-xs text-mute">{ticket.id}</span>
             <span className="shrink-0 text-xs text-mute">{formatWhen(ticket.updatedAt, now)}</span>
           </span>
           <span className="mt-1 block truncate text-lg font-medium">{ticket.subject}</span>
-          <span className="mt-1 block text-sm text-mute">
-            {[ticket.priority, ticket.status || ticket.erpStatus].filter(Boolean).join(" · ")}
-          </span>
+          {status || ticket.priority ? (
+            <span className="mt-2 flex flex-wrap items-center gap-2">
+              {status ? <StatusPill status={status} /> : null}
+              {ticket.priority ? <PriorityPill priority={ticket.priority} /> : null}
+            </span>
+          ) : null}
         </span>
       </Link>
     </li>
