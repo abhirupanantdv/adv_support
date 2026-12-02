@@ -34,6 +34,9 @@ def after_install():
     _set_single("Portal Settings", "default_portal_home", "ticket")
     _set_single("System Settings", "default_app", "ticket_system")
     ensure_itsm_categories()
+    from ticket_system.itsm_install import after_install as itsm_after_install
+
+    itsm_after_install()
     frappe.clear_cache()
     from frappe.website.utils import clear_cache
 
@@ -41,9 +44,11 @@ def after_install():
 
 
 def after_migrate():
+    from ticket_system.itsm_install import after_migrate as itsm_after_migrate
     from ticket_system.priority import ensure_priority_options, remap_stored_priorities
 
     ensure_priority_options()
+    itsm_after_migrate()
     remap_stored_priorities()
     ensure_itsm_categories()
     ensure_managed_by_self_field()

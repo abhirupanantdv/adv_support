@@ -1,0 +1,362 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-10-06 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "title",
+  "company",
+  "status",
+  "priority",
+  "incident_commander",
+  "service_owner",
+  "technical_lead",
+  "communications_owner",
+  "timeline_section",
+  "detected_at",
+  "declared_at",
+  "resolved_at",
+  "closed_at",
+  "impact_section",
+  "affected_service",
+  "primary_configuration_item",
+  "business_impact",
+  "affected_users_estimate",
+  "affected_customers_estimate",
+  "affected_sites_estimate",
+  "summary_section",
+  "executive_summary",
+  "technical_summary",
+  "current_status",
+  "workaround",
+  "resolution",
+  "communication_frequency_minutes",
+  "links_section",
+  "problem_record",
+  "change_request",
+  "linked_tickets",
+  "updates",
+  "pir_section",
+  "incident_summary",
+  "timeline_summary",
+  "root_cause",
+  "what_went_well",
+  "what_went_wrong",
+  "corrective_actions",
+  "preventive_actions",
+  "lessons_learned",
+  "pir_action_items"
+ ],
+ "fields": [
+  {
+   "default": "MI-.YYYY.-.#####",
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Naming Series",
+   "options": "MI-.YYYY.-.#####",
+   "reqd": 1
+  },
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "default": "Detected",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Detected\nDeclared\nInvestigation\nMitigation\nMonitoring\nResolved\nPost Incident Review\nClosed"
+  },
+  {
+   "default": "Critical",
+   "fieldname": "priority",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Priority",
+   "options": "Critical\nHigh\nMedium\nLow"
+  },
+  {
+   "fieldname": "incident_commander",
+   "fieldtype": "Link",
+   "label": "Incident Commander",
+   "options": "User"
+  },
+  {
+   "fieldname": "service_owner",
+   "fieldtype": "Link",
+   "label": "Service Owner",
+   "options": "User"
+  },
+  {
+   "fieldname": "technical_lead",
+   "fieldtype": "Link",
+   "label": "Technical Lead",
+   "options": "User"
+  },
+  {
+   "fieldname": "communications_owner",
+   "fieldtype": "Link",
+   "label": "Communications Owner",
+   "options": "User"
+  },
+  {
+   "fieldname": "timeline_section",
+   "fieldtype": "Section Break",
+   "label": "Timeline"
+  },
+  {
+   "fieldname": "detected_at",
+   "fieldtype": "Datetime",
+   "label": "Detected At"
+  },
+  {
+   "fieldname": "declared_at",
+   "fieldtype": "Datetime",
+   "label": "Declared At"
+  },
+  {
+   "fieldname": "resolved_at",
+   "fieldtype": "Datetime",
+   "label": "Resolved At"
+  },
+  {
+   "fieldname": "closed_at",
+   "fieldtype": "Datetime",
+   "label": "Closed At"
+  },
+  {
+   "fieldname": "impact_section",
+   "fieldtype": "Section Break",
+   "label": "Impact"
+  },
+  {
+   "fieldname": "affected_service",
+   "fieldtype": "Link",
+   "label": "Affected Service",
+   "options": "ITSM Service"
+  },
+  {
+   "fieldname": "primary_configuration_item",
+   "fieldtype": "Link",
+   "label": "Primary Configuration Item",
+   "options": "Configuration Item"
+  },
+  {
+   "fieldname": "business_impact",
+   "fieldtype": "Text Editor",
+   "label": "Business Impact"
+  },
+  {
+   "fieldname": "affected_users_estimate",
+   "fieldtype": "Int",
+   "label": "Affected Users Estimate"
+  },
+  {
+   "fieldname": "affected_customers_estimate",
+   "fieldtype": "Int",
+   "label": "Affected Customers Estimate"
+  },
+  {
+   "fieldname": "affected_sites_estimate",
+   "fieldtype": "Int",
+   "label": "Affected Sites Estimate"
+  },
+  {
+   "fieldname": "summary_section",
+   "fieldtype": "Section Break",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "executive_summary",
+   "fieldtype": "Text Editor",
+   "label": "Executive Summary"
+  },
+  {
+   "fieldname": "technical_summary",
+   "fieldtype": "Text Editor",
+   "label": "Technical Summary"
+  },
+  {
+   "fieldname": "current_status",
+   "fieldtype": "Small Text",
+   "label": "Current Status"
+  },
+  {
+   "fieldname": "workaround",
+   "fieldtype": "Text Editor",
+   "label": "Workaround"
+  },
+  {
+   "fieldname": "resolution",
+   "fieldtype": "Text Editor",
+   "label": "Resolution"
+  },
+  {
+   "default": "30",
+   "fieldname": "communication_frequency_minutes",
+   "fieldtype": "Int",
+   "label": "Communication Frequency Minutes"
+  },
+  {
+   "fieldname": "links_section",
+   "fieldtype": "Section Break",
+   "label": "Links"
+  },
+  {
+   "fieldname": "problem_record",
+   "fieldtype": "Link",
+   "label": "Problem Record",
+   "options": "ITSM Problem"
+  },
+  {
+   "fieldname": "change_request",
+   "fieldtype": "Link",
+   "label": "Change Request",
+   "options": "ITSM Change Request"
+  },
+  {
+   "fieldname": "linked_tickets",
+   "fieldtype": "Table",
+   "label": "Linked Tickets",
+   "options": "Major Incident Linked Ticket"
+  },
+  {
+   "fieldname": "updates",
+   "fieldtype": "Table",
+   "label": "Updates",
+   "options": "Major Incident Update"
+  },
+  {
+   "fieldname": "pir_section",
+   "fieldtype": "Section Break",
+   "label": "Post Incident Review"
+  },
+  {
+   "fieldname": "incident_summary",
+   "fieldtype": "Text Editor",
+   "label": "Incident Summary"
+  },
+  {
+   "fieldname": "timeline_summary",
+   "fieldtype": "Text Editor",
+   "label": "Timeline Summary"
+  },
+  {
+   "fieldname": "root_cause",
+   "fieldtype": "Text Editor",
+   "label": "Root Cause"
+  },
+  {
+   "fieldname": "what_went_well",
+   "fieldtype": "Text Editor",
+   "label": "What Went Well"
+  },
+  {
+   "fieldname": "what_went_wrong",
+   "fieldtype": "Text Editor",
+   "label": "What Went Wrong"
+  },
+  {
+   "fieldname": "corrective_actions",
+   "fieldtype": "Text Editor",
+   "label": "Corrective Actions"
+  },
+  {
+   "fieldname": "preventive_actions",
+   "fieldtype": "Text Editor",
+   "label": "Preventive Actions"
+  },
+  {
+   "fieldname": "lessons_learned",
+   "fieldtype": "Text Editor",
+   "label": "Lessons Learned"
+  },
+  {
+   "fieldname": "pir_action_items",
+   "fieldtype": "Table",
+   "label": "PIR Action Items",
+   "options": "PIR Action Item"
+  }
+ ],
+ "modified": "2026-10-06 00:00:00.000000",
+ "module": "ITSM",
+ "name": "Major Incident",
+ "permissions": [
+  {
+   "role": "ITSM Administrator",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "ITSM Service Manager",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "ITSM Service Desk User",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "ITSM Technician",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Service Manager",
+   "read": 1,
+   "report": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Service Dispatcher",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Service Technician",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "IT Service Analyst",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Service Auditor",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "IT Service Executive",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

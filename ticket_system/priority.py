@@ -162,7 +162,7 @@ def _compact(value):
 
 def _patch_normalize():
 	try:
-		from it_service_management.itsm.services import priority as priority_mod
+		from ticket_system.itsm.services import priority as priority_mod
 	except Exception:
 		return
 	if getattr(priority_mod, "_ticket_system_priority_patched", False):
@@ -178,7 +178,7 @@ def _patch_normalize():
 
 def _patch_sla():
 	try:
-		from it_service_management.service_operations.services.sla import ServiceSLAEngine
+		from ticket_system.service_operations.services.sla import ServiceSLAEngine
 	except Exception:
 		return
 	if getattr(ServiceSLAEngine, "_ticket_system_priority_patched", False):

@@ -1,16 +1,26 @@
 import frappe
 
-# Roles that already manage every service ticket. A user who also has Customer
-# must not be limited to the portal filter.
+from ticket_system.service_operations.services.permissions import get_employee_for_user
+
+# Roles that manage or audit every service ticket. A user with one of these roles
+# sees all tickets even if they also hold Customer or Technician roles.
 UNRESTRICTED_ROLES = {
 	"System Manager",
 	"Service Manager",
 	"Service Dispatcher",
-	"Service Technician",
 	"Service Billing User",
 	"Service Auditor",
 	"IT Service Analyst",
 	"IT Service Executive",
+	"ITSM Service Manager",
+	"ITSM Administrator",
+	"ITSM Service Desk User",
+}
+
+TECHNICIAN_ROLES = {
+	"Service Technician",
+	"Service Engineer",
+	"ITSM Technician",
 }
 
 
@@ -28,19 +38,50 @@ def ensure_customer_ticket_read():
 
 def service_ticket_has_permission(doc, ptype="read", user=None, debug=False):
 	user = user or frappe.session.user
-	if not _limit_to_portal(user):
+	if not user or user in {"Guest", "Administrator"}:
 		return True
-	return _matches_portal_user(doc, user)
+	roles = set(frappe.get_roles(user))
+	if roles.intersection(UNRESTRICTED_ROLES):
+		return True
+	if roles.intersection(TECHNICIAN_ROLES):
+		if ptype == "create" or doc.is_new():
+			return True
+		employee = get_employee_for_user(user)
+		if not employee:
+			return False
+		return bool(
+			frappe.db.exists(
+				"Service Job",
+				{"service_ticket": doc.name, "assigned_technician": employee},
+			)
+		)
+	if "Customer" in roles:
+		return _matches_portal_user(doc, user)
+	return True
 
 
 def service_ticket_query(user, doctype="Service Ticket"):
-	if not _limit_to_portal(user):
+	user = user or frappe.session.user
+	if not user or user in {"Guest", "Administrator"}:
+		return ""
+	roles = set(frappe.get_roles(user))
+	if roles.intersection(UNRESTRICTED_ROLES):
+		return ""
+	table = f"`tab{doctype}`"
+	if roles.intersection(TECHNICIAN_ROLES):
+		employee = get_employee_for_user(user)
+		if not employee:
+			return "1=0"
+		return (
+			f"{table}.name in (select service_ticket from `tabService Job` "
+			f"where assigned_technician = {frappe.db.escape(employee)} and service_ticket is not null)"
+		)
+	if "Customer" not in roles:
 		return ""
 	from ticket_system.api import _account_ids, _portal_emails, customer_for_account
 
 	customer = customer_for_account(user)
 	emails = [email.lower() for email in _portal_emails(_account_ids(user))]
-	table = f"`tab{doctype}`"
 	parts = []
 	if customer:
 		parts.append(f"{table}.customer = {frappe.db.escape(customer)}")
@@ -51,15 +92,6 @@ def service_ticket_query(user, doctype="Service Ticket"):
 	if not parts:
 		return f"{table}.name is null"
 	return "(" + " or ".join(parts) + ")"
-
-
-def _limit_to_portal(user):
-	if not user or user in {"Guest", "Administrator"}:
-		return False
-	roles = set(frappe.get_roles(user))
-	if roles.intersection(UNRESTRICTED_ROLES):
-		return False
-	return "Customer" in roles
 
 
 def _matches_portal_user(doc, user):

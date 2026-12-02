@@ -1,0 +1,155 @@
+[
+  {
+    "doctype": "Notification",
+    "name": "Rental Contract Approved",
+    "subject": "Rental Contract {{ doc.name }} approved",
+    "document_type": "Rental Contract",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Approved'",
+    "message": "Rental Contract {{ doc.name }} for {{ doc.customer }} has been approved.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Manager"
+      },
+      {
+        "receiver_by_role": "Rental User"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Contract Activated",
+    "subject": "Rental Contract {{ doc.name }} activated",
+    "document_type": "Rental Contract",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Active'",
+    "message": "Rental Contract {{ doc.name }} is now active.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Manager"
+      },
+      {
+        "receiver_by_role": "Rental User"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Termination Requested",
+    "subject": "Termination requested for {{ doc.name }}",
+    "document_type": "Rental Contract",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Termination Requested'",
+    "message": "Review the termination request for Rental Contract {{ doc.name }}.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Deployment Scheduled",
+    "subject": "Rental Deployment {{ doc.name }} scheduled",
+    "document_type": "Rental Deployment",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Scheduled'",
+    "message": "Deployment {{ doc.name }} is scheduled for {{ doc.customer }}.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Manager"
+      },
+      {
+        "receiver_by_role": "Rental User"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Deployment Completed",
+    "subject": "Rental Deployment {{ doc.name }} completed",
+    "document_type": "Rental Deployment",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Completed'",
+    "message": "Deployment {{ doc.name }} has been completed.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Manager"
+      },
+      {
+        "receiver_by_role": "Rental User"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Billing Run Ready",
+    "subject": "Rental Billing Run {{ doc.name }} ready",
+    "document_type": "Rental Billing Run",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Prepared'",
+    "message": "Billing Run {{ doc.name }} is ready for review.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Billing User"
+      },
+      {
+        "receiver_by_role": "Rental Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Rental Billing Run Error",
+    "subject": "Rental Billing Run {{ doc.name }} has errors",
+    "document_type": "Rental Billing Run",
+    "event": "Value Change",
+    "value_changed": "status",
+    "channel": "System Notification",
+    "enabled": 1,
+    "condition": "doc.status == 'Completed With Errors'",
+    "message": "Billing Run {{ doc.name }} completed with errors. Review the contract details.",
+    "recipients": [
+      {
+        "receiver_by_role": "Rental Billing User"
+      },
+      {
+        "receiver_by_role": "Rental Manager"
+      }
+    ]
+  },
+  {
+    "doctype": "Notification",
+    "name": "Service Ticket Email Acknowledgement",
+    "subject": "Service Ticket {{ doc.name }} received",
+    "document_type": "Service Ticket",
+    "event": "New",
+    "channel": "Email",
+    "enabled": 1,
+    "condition": "doc.contact_email and doc.source == 'Email' and not doc.reply_to_ticket",
+    "message": "<p>Dear Customer,</p><p>Thank you for contacting the service desk. Your request has been logged as <b>{{ doc.name }}</b>.</p><p><b>Subject:</b> {{ doc.subject }}</p><p>Our team will review the ticket and respond as per the applicable priority and SLA.</p><p>Regards,<br>IT Service Desk</p>",
+    "recipients": [
+      {
+        "receiver_by_document_field": "contact_email"
+      }
+    ]
+  }
+]
