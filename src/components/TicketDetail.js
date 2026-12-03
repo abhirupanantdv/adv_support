@@ -46,6 +46,7 @@ export default function TicketDetail() {
               title="Classification"
               facts={[
                 { label: "Type", value: ticket.ticketType },
+                { label: "Project", value: ticket.project },
                 { label: "Category", value: ticket.category },
                 { label: "Sub Category", value: ticket.subCategoryLabel || ticket.subCategory },
                 { label: "Priority", value: ticket.priority, mark: priorityTone(ticket.priority) },

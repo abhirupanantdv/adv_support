@@ -1,7 +1,6 @@
 import frappe
 
 from ticket_system.portal_customer import ensure_customers_for_customer_role
-
 # Standard ITSM classification for Service Ticket.
 ITSM_CATEGORIES = {
     "Hardware": ["Desktop", "Laptop", "Server", "Monitor", "Peripheral", "Storage"],
@@ -51,11 +50,56 @@ def after_migrate():
     itsm_after_migrate()
     remap_stored_priorities()
     ensure_itsm_categories()
+    remove_unregistered_user_category()
     ensure_managed_by_self_field()
     from ticket_system.permissions import ensure_customer_ticket_read
 
     ensure_customer_ticket_read()
     ensure_customers_for_customer_role()
+    ensure_status_mail_to_sender()
+    backfill_ticket_user_type()
+
+
+STATUS_NOTIFICATION = "Service Ticket - Status Changed"
+
+
+def ensure_status_mail_to_sender():
+    """Status changes must also reach the ticket's own email, which is the only way an
+    unregistered sender hears about them."""
+    if not frappe.db.exists("Notification", STATUS_NOTIFICATION):
+        return
+    notification = frappe.get_doc("Notification", STATUS_NOTIFICATION)
+    if any(row.get("receiver_by_document_field") == "contact_email" for row in notification.recipients):
+        return
+    notification.append("recipients", {"receiver_by_document_field": "contact_email"})
+    notification.save(ignore_permissions=True)
+    frappe.db.commit()
+
+
+def backfill_ticket_user_type():
+    """Fill Ticket User Type on tickets created before the field existed. Only blanks are touched."""
+    if not frappe.db.exists("DocType", "Service Ticket"):
+        return
+    if not frappe.get_meta("Service Ticket").has_field("ticket_user_type"):
+        return
+    from ticket_system.service_operations.services.email import is_registered_email
+
+    rows = frappe.get_all(
+        "Service Ticket",
+        filters={"ticket_user_type": ["in", ["", None]]},
+        fields=["name", "customer", "contact_email", "reported_by", "source"],
+        limit_page_length=0,
+    )
+    for row in rows:
+        email = str(row.contact_email or row.reported_by or "").strip()
+        if row.source == "Customer Portal" or row.customer:
+            value = "Registered User"
+        elif "@" in email:
+            value = "Registered User" if is_registered_email(email) else "Unregistered User"
+        else:
+            continue
+        frappe.db.set_value("Service Ticket", row.name, "ticket_user_type", value, update_modified=False)
+    frappe.db.commit()
 
 
 def ensure_managed_by_self_field():
@@ -104,6 +148,17 @@ def ensure_itsm_categories():
                     "category": category_name,
                 }
             ).insert(ignore_permissions=True)
+    frappe.db.commit()
+
+
+def remove_unregistered_user_category():
+    """Ticket User Type replaced the old "Unregistered User" category. Clear it from tickets and delete it."""
+    name = "Unregistered User"
+    if not frappe.db.exists("DocType", "Category") or not frappe.db.exists("Category", name):
+        return
+    if frappe.db.exists("DocType", "Service Ticket"):
+        frappe.db.set_value("Service Ticket", {"category": name}, "category", None, update_modified=False)
+    frappe.delete_doc("Category", name, ignore_permissions=True, force=True)
     frappe.db.commit()
 
 
