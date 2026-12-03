@@ -9,8 +9,15 @@ from ticket_system.ticket_reply import _user_by_email
 MANAGER_ROLES = ("Service Manager", "System Manager")
 TICKET_ID = re.compile(r"\bST-\d{4}-\d+\b", re.IGNORECASE)
 SUBJECT_PREFIX = re.compile(r"(^\s*(fw|fwd|wg)[^:]*:|\s*(re|aw)[^:]*:\s*)*", re.IGNORECASE)
+REPLY_SUBJECT = re.compile(r"^\s*(re|aw)(\[\d+\])?\s*:", re.IGNORECASE)
 EMAIL_ADDRESS = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 HTML_TAG = re.compile(r"<\w+[^>]*>")
+AUTOMATED_SENDERS = {"mailer-daemon", "postmaster", "bounce", "noreply", "no-reply", "donotreply", "do-not-reply"}
+BOUNCE_SUBJECT = re.compile(
+	r"returned mail|undelivered|delivery status notification|mail delivery|delivery failure|"
+	r"delivery has failed|auto[- ]?reply|out of office|automatic reply",
+	re.IGNORECASE,
+)
 
 
 def preserve_support_mail_ticket(doc, method=None):
@@ -34,22 +41,39 @@ def _create_ticket_from_support_mail(doc):
 		return
 
 	sender = _sender(doc)
+	if "@" not in sender:
+		return
+	if _is_automated_mail(doc, sender) or sender in _own_mailboxes():
+		return
 	user = _enabled_user(sender)
-	if not user:
-		return
-	customer = customer_for_account(user)
-	if not customer:
-		return
+	customer = customer_for_account(user) if user else ""
 
 	ticket_doctype = _doctypes()["ticket"]
-	existing = _existing_ticket(doc, ticket_doctype, customer)
+	existing = _existing_ticket(doc, ticket_doctype, customer, sender)
 	if existing:
-		_add_reply(doc, ticket_doctype, existing, user)
+		_add_reply(doc, ticket_doctype, existing, user or sender)
 		_link(doc, ticket_doctype, existing)
 		return
 
 	ticket = _open_ticket(doc, ticket_doctype, customer, sender)
 	_link(doc, ticket_doctype, ticket.name)
+
+
+def _is_automated_mail(doc, sender):
+	"""Bounces, delivery reports, and auto-replies must never open tickets or get replies."""
+	local, _, domain = sender.partition("@")
+	if local in AUTOMATED_SENDERS or domain.startswith("bounce."):
+		return True
+	return bool(BOUNCE_SUBJECT.search(str(doc.get("subject") or "")))
+
+
+def _own_mailboxes():
+	"""Addresses of this site's own Email Accounts. Mail from them is our own outbound mail."""
+	return {
+		str(address).strip().lower()
+		for address in frappe.get_all("Email Account", pluck="email_id")
+		if address and "@" in str(address)
+	}
 
 
 def _addressed_to_manager(doc):
@@ -107,7 +131,7 @@ def _enabled_user(email):
 	return user
 
 
-def _existing_ticket(doc, ticket_doctype, customer):
+def _existing_ticket(doc, ticket_doctype, customer, sender):
 	names = []
 	parent = str(doc.get("in_reply_to") or "").strip()
 	if parent and frappe.db.exists("Communication", parent):
@@ -125,9 +149,28 @@ def _existing_ticket(doc, ticket_doctype, customer):
 		seen.append(name)
 		if not frappe.db.exists(ticket_doctype, name):
 			continue
-		if frappe.db.get_value(ticket_doctype, name, "customer") == customer:
+		ticket_customer = str(frappe.db.get_value(ticket_doctype, name, "customer") or "").strip()
+		if customer and ticket_customer == customer:
 			return name
+		if not ticket_customer:
+			return name
+	# A fresh subject from the same address is a new request, not a follow-up.
+	if not customer and REPLY_SUBJECT.match(str(doc.get("subject") or "")):
+		return _ticket_for_sender(ticket_doctype, sender)
 	return ""
+
+
+def _ticket_for_sender(ticket_doctype, sender):
+	sender = str(sender or "").strip().lower()
+	if not sender or not frappe.db.has_column(ticket_doctype, "contact_email"):
+		return ""
+	rows = frappe.db.sql(
+		f"""select name from `tab{ticket_doctype}`
+		where ifnull(customer, '') = '' and lower(ifnull(contact_email, '')) = %s
+		order by creation desc limit 1""",
+		sender,
+	)
+	return rows[0][0] if rows else ""
 
 
 def _open_ticket(doc, ticket_doctype, customer, sender):
@@ -135,7 +178,6 @@ def _open_ticket(doc, ticket_doctype, customer, sender):
 	subject = _subject(doc)
 	payload = {
 		"doctype": ticket_doctype,
-		"customer": customer,
 		"subject": subject,
 		"contact_email": sender,
 		"reported_by": sender,
@@ -143,6 +185,10 @@ def _open_ticket(doc, ticket_doctype, customer, sender):
 		"detection_source": "Email",
 		"status": "Open",
 	}
+	if customer:
+		payload["customer"] = customer
+		if meta.has_field("ticket_user_type"):
+			payload["ticket_user_type"] = "Registered User"
 	series = "ST-.YYYY.-.#####"
 	series_field = meta.get_field("naming_series")
 	if series_field:
@@ -157,7 +203,10 @@ def _open_ticket(doc, ticket_doctype, customer, sender):
 
 
 def _add_reply(doc, ticket_doctype, ticket_name, user):
-	full_name = frappe.db.get_value("User", user, "full_name") or user
+	full_name = ""
+	if user and frappe.db.exists("User", user):
+		full_name = frappe.db.get_value("User", user, "full_name")
+	full_name = full_name or user
 	content = _body(doc) or _to_html(_subject(doc))
 	frappe.flags.skip_ticket_reply_email = True
 	try:

@@ -34,6 +34,7 @@ TICKET_FIELDS = [
     "reported_datetime",
     "reported_by",
     "managed_by_self",
+    "project",
 ]
 
 PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"]
@@ -545,6 +546,7 @@ def get_options():
         "impacts": load("impacts", lambda: _choice_options(meta, "impact")),
         "priorities": load("priorities", lambda: _choice_or_fallback(meta, "priority", PRIORITY_FALLBACK)),
         "statuses": load("statuses", lambda: _choice_options(meta, "status")),
+        "projects": load("projects", _ticket_projects),
         "requester": _requester_profile(),
         "warnings": " ".join(str(item) for item in warnings),
     }
@@ -595,6 +597,8 @@ def create_ticket():
         frappe.throw(_("This account is not linked to a customer."), frappe.PermissionError)
 
     payload = {"doctype": _doctypes()["ticket"], "customer": customer, "subject": subject}
+    if meta.has_field("ticket_user_type"):
+        payload["ticket_user_type"] = "Registered User"
     series = "ST-.YYYY.-.#####"
     series_field = meta.get_field("naming_series")
     if series_field:
@@ -619,6 +623,7 @@ def create_ticket():
     _assign_sub_category(payload, meta, category, data.get("subCategory"))
     _assign_choice(payload, meta, "impact", data.get("impact"), "impact")
     _assign_choice(payload, meta, "priority", data.get("priority"), "priority")
+    _assign_project(payload, meta, data.get("project"), customer)
 
     description = str(data.get("description") or "").strip()
     if description and meta.has_field("description"):
@@ -796,6 +801,42 @@ def _category_rows():
 
 def _ticket_categories():
     return _category_rows()
+
+
+def _ticket_projects():
+    customer = _portal_customer()
+    if not customer or not frappe.db.exists("DocType", "Project"):
+        return []
+    rows = frappe.db.sql(
+        """select name, project_name
+        from `tabProject`
+        where ifnull(status, 'Open') not in ('Completed', 'Cancelled')
+            and (ifnull(customer, '') = '' or customer = %s)
+        order by project_name asc
+        limit 200""",
+        customer,
+        as_dict=True,
+    )
+    return [{"name": row.name, "label": row.project_name or row.name} for row in rows]
+
+
+def _assign_project(payload, meta, value, customer):
+    text = str(value or "").strip()
+    if not text or not meta.has_field("project"):
+        return
+    if not frappe.db.exists("Project", text):
+        frappe.throw(_("Choose a project from the list."))
+    owner = str(frappe.db.get_value("Project", text, "customer") or "").strip()
+    if owner and owner != customer:
+        frappe.throw(_("Choose a project for your account."))
+    payload["project"] = text
+
+
+def _project_label(name):
+    name = str(name or "").strip()
+    if not name or not frappe.db.exists("DocType", "Project"):
+        return name
+    return frappe.db.get_value("Project", name, "project_name") or name
 
 
 def _sub_categories():
@@ -1082,6 +1123,7 @@ def _map_ticket(doc, files, sub_labels=None, comments=None, contact_labels=None,
         "customerEquipment": doc.get("customer_equipment") or "",
         "ticketType": doc.get("ticket_type") or "",
         "category": doc.get("category") or "",
+        "project": _project_label(doc.get("project")),
         "subCategory": sub_name,
         "subCategoryLabel": sub_labels.get(sub_name) or sub_name,
         "impact": doc.get("impact") or "",

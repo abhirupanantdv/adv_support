@@ -7,7 +7,12 @@ from frappe.utils import get_datetime, now_datetime
 from ticket_system.service_contracts.services.entitlement import ServiceEntitlementEngine
 from ticket_system.itsm.services.priority import apply_ticket_priority
 from ticket_system.itsm.services.problem import get_recurring_incident_suggestion
-from ticket_system.service_operations.services.email import append_email_reply_to_ticket, find_existing_ticket_for_email, prepare_ticket_from_email
+from ticket_system.service_operations.services.email import (
+	append_email_reply_to_ticket,
+	classify_ticket_user,
+	find_existing_ticket_for_email,
+	prepare_ticket_from_email,
+)
 from ticket_system.service_operations.services.sla import ServiceSLAEngine, update_ticket_sla_status
 
 
@@ -55,6 +60,7 @@ class ServiceTicket(Document):
 		self.ticket_type = self.ticket_type or default_type or "General Support"
 		self.priority = self.priority or default_priority or "Medium"
 		self.reported_datetime = self.reported_datetime or now_datetime()
+		classify_ticket_user(self)
 
 	def after_insert(self):
 		if self.reply_to_ticket:
@@ -65,6 +71,7 @@ class ServiceTicket(Document):
 
 	def validate(self):
 		self._validate_customer()
+		self._validate_project()
 		self._populate_from_equipment()
 		self._validate_status_transition()
 		self._set_itsm_timestamps()
@@ -76,15 +83,21 @@ class ServiceTicket(Document):
 		update_ticket_sla_status(self)
 
 	def _validate_customer(self):
-		if not self.customer:
-			if self._looks_like_email_ticket():
-				prepare_ticket_from_email(self)
-		if not self.customer:
-			frappe.throw("Service Ticket requires Customer. For email-created tickets, set Default Email Ticket Customer in IT Service Settings or link sender emails to Customer Contacts.")
-		if self.customer_equipment:
+		if not self.customer and self._looks_like_email_ticket():
+			prepare_ticket_from_email(self)
+		if self.customer and self.customer_equipment:
 			equipment_customer = frappe.db.get_value("Customer Equipment", self.customer_equipment, "customer")
 			if equipment_customer and equipment_customer != self.customer:
 				frappe.throw("Customer Equipment must belong to the ticket customer.")
+
+	def _validate_project(self):
+		if not self.get("project") or not frappe.db.exists("DocType", "Project"):
+			return
+		if not frappe.db.exists("Project", self.project):
+			frappe.throw("Project must be an existing Project.")
+		project_customer = str(frappe.db.get_value("Project", self.project, "customer") or "").strip()
+		if self.customer and project_customer and project_customer != self.customer:
+			frappe.throw("Project must belong to the ticket customer.")
 
 	def _looks_like_email_ticket(self):
 		return bool(
@@ -180,6 +193,8 @@ class ServiceTicket(Document):
 
 	@frappe.whitelist()
 	def create_service_job(self, job_type=None):
+		if not self.customer:
+			frappe.throw("Service Job requires a Customer. Set Customer on this ticket first.")
 		job = frappe.new_doc("Service Job")
 		job.service_ticket = self.name
 		job.customer = self.customer
