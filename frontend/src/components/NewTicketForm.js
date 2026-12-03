@@ -4,11 +4,11 @@ import { fetchOptions } from "@/lib/erpClient";
 import { MediaGrid } from "@/components/MediaPreview";
 import { ScreenCapture } from "@/components/ScreenCapture";
 import { useTickets } from "@/components/TicketsProvider";
-import { IconChat, IconPlus, IconTickets, PageFrame, fieldClass, ghostBtn, primaryBtn } from "@/components/ui";
+import { IconChat, IconPlus, IconTickets, PageFrame, alertClass, fieldClass, fieldErrorClass, ghostBtn, primaryBtn } from "@/components/ui";
 
 const MAX_FILES = 10;
 const PHOTO_LIMIT = 10 * 1024 * 1024;
-const VIDEO_LIMIT = 25 * 1024 * 1024;
+const FILE_LIMIT = 25 * 1024 * 1024;
 
 const POINTS = [
   [IconPlus, "It joins your list", "The new ticket shows up with the others. Status comes from the service desk."],
@@ -19,17 +19,18 @@ const POINTS = [
 const EMPTY = {
   customer: "",
   customerSite: "",
-  contactPerson: "",
-  contactEmail: "",
-  contactMobile: "",
   customerEquipment: "",
   ticketType: "",
   category: "",
   subCategory: "",
   impact: "",
-  priority: "Medium",
+  priority: "P3(Medium)",
   subject: "",
   description: "",
+  managedBySelf: true,
+  managerName: "",
+  managerEmail: "",
+  managerMobile: "",
 };
 
 export default function NewTicketForm() {
@@ -44,6 +45,8 @@ export default function NewTicketForm() {
   const filesRef = useRef([]);
   const captureRef = useRef(null);
   const subjectRef = useRef(null);
+  const managerNameRef = useRef(null);
+  const managerEmailRef = useRef(null);
 
   useEffect(() => {
     subjectRef.current?.focus({ preventScroll: true });
@@ -88,7 +91,7 @@ export default function NewTicketForm() {
         });
         setForm((current) => ({
           ...current,
-          priority: priorities.includes("Medium") ? "Medium" : priorities[0] || "",
+          priority: priorities.includes("P3(Medium)") ? "P3(Medium)" : priorities[0] || "",
           ...(categoryOk ? { category, subCategory: issueOk ? issue : current.subCategory } : {}),
         }));
         if (data?.warnings) setErrors((current) => ({ ...current, form: data.warnings }));
@@ -123,11 +126,10 @@ export default function NewTicketForm() {
       }
       const kind = fileKind(file);
       if (!kind) {
-        problems.push(`${file.name} is not a photo or video.`);
+        problems.push(`${file.name || "That file"} cannot be added.`);
         continue;
       }
-      const limit = kind === "video" ? VIDEO_LIMIT : PHOTO_LIMIT;
-      if (file.size > limit) {
+      if (file.size > sizeLimit(kind)) {
         problems.push(`${file.name} is too large.`);
         continue;
       }
@@ -148,11 +150,10 @@ export default function NewTicketForm() {
     }
     const kind = fileKind(file);
     if (!kind) {
-      setErrors((current) => ({ ...current, attachments: `${file.name} is not a photo or video.` }));
+      setErrors((current) => ({ ...current, attachments: `${file.name || "That file"} cannot be added.` }));
       return;
     }
-    const limit = kind === "video" ? VIDEO_LIMIT : PHOTO_LIMIT;
-    if (file.size > limit) {
+    if (file.size > sizeLimit(kind)) {
       setErrors((current) => ({ ...current, attachments: `${file.name} is too large.` }));
       return;
     }
@@ -181,8 +182,16 @@ export default function NewTicketForm() {
     event.preventDefault();
     const next = {};
     if (!form.subject.trim()) next.subject = "Add a subject.";
+    if (!form.managedBySelf) {
+      if (!form.managerName.trim()) next.managerName = "Add the person's name.";
+      const email = form.managerEmail.trim();
+      if (!email) next.managerEmail = "Add the person's email.";
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.managerEmail = "Enter a valid email.";
+    }
     setErrors(next);
     if (next.subject) subjectRef.current?.focus({ preventScroll: true });
+    else if (next.managerName) managerNameRef.current?.focus({ preventScroll: true });
+    else if (next.managerEmail) managerEmailRef.current?.focus({ preventScroll: true });
     if (Object.keys(next).length) return;
 
     setSubmitting(true);
@@ -201,7 +210,7 @@ export default function NewTicketForm() {
     <PageFrame>
       <div className="cove-in">
         <h1 className="font-display text-3xl tracking-tight text-balance sm:text-4xl">Tell us what you need.</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">These are the Service Ticket fields. Creating the ticket writes them on the service desk.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-mute">Submitting opens the ticket on the service desk. You can follow every reply from your list.</p>
 
         <ul className="mt-5 grid gap-4 border-y border-ink/10 py-4 sm:grid-cols-3">
           {POINTS.map(([Icon, title, body]) => (
@@ -219,6 +228,9 @@ export default function NewTicketForm() {
           <FormSection title="Ticket">
             <TextField label="Subject" id="subject" data-tour="field-subject" inputRef={subjectRef} value={form.subject} error={errors.subject} onChange={(value) => setField("subject", value)} placeholder="Short summary" maxLength={140} />
             <TextArea label="Description" id="description" data-tour="field-description" value={form.description} onChange={(value) => setField("description", value)} placeholder="What happened" rows={5} />
+          </FormSection>
+
+          <FormSection title="Classification">
             <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
               <SelectField label="Ticket Type" id="ticket-type" value={form.ticketType} onChange={(value) => setField("ticketType", value)} choices={options?.ticketTypes || []} placeholder="No ticket type" />
               <SelectField label="Category" id="category" value={form.category} onChange={(value) => setField("category", value)} options={options?.ticketCategories || []} placeholder="No category" />
@@ -228,12 +240,43 @@ export default function NewTicketForm() {
             </div>
           </FormSection>
 
+          <FormSection title="Who will manage this ticket">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                id="managed-by-self"
+                type="checkbox"
+                checked={form.managedBySelf}
+                onChange={(event) => setField("managedBySelf", event.target.checked)}
+                className="mt-0.5 size-4 rounded border-ink/30 accent-ink"
+              />
+              <span>
+                <span className="block font-medium">I will manage this ticket</span>
+                <span className="mt-0.5 block leading-5 text-mute">
+                  Your name, email, and mobile come from your user account. Uncheck this to name someone else. They receive the ticket by email, and it stays on your list.
+                </span>
+              </span>
+            </label>
+            {form.managedBySelf ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <ReadOnlyField label="Name" value={options?.requester?.name} empty="No name on your user account" />
+                <ReadOnlyField label="Email" value={options?.requester?.email} empty="No email on your user account" />
+                <ReadOnlyField label="Mobile" value={options?.requester?.mobile} empty="No mobile on your user account" />
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <TextField label="Name" id="manager-name" inputRef={managerNameRef} value={form.managerName} error={errors.managerName} onChange={(value) => setField("managerName", value)} placeholder="Full name" maxLength={140} />
+                <TextField label="Email" id="manager-email" type="email" inputRef={managerEmailRef} value={form.managerEmail} error={errors.managerEmail} onChange={(value) => setField("managerEmail", value)} placeholder="name@company.com" maxLength={140} />
+                <TextField label="Mobile" id="manager-mobile" value={form.managerMobile} onChange={(value) => setField("managerMobile", value)} placeholder="Mobile number" maxLength={140} />
+              </div>
+            )}
+          </FormSection>
+
           <FormSection title="Attachments">
             <AttachmentField captureRef={captureRef} files={files} error={errors.attachments} disabled={submitting} onAdd={addFiles} onReplace={replaceFile} onRemove={removeFile} />
           </FormSection>
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            {errors.form ? <p className="mr-auto text-sm text-ink">{errors.form}</p> : null}
+            {errors.form ? <p role="alert" className={`mr-auto ${alertClass}`}>{errors.form}</p> : null}
             <Link to="/tickets" className={ghostBtn}>
               Cancel
             </Link>
@@ -316,12 +359,22 @@ function asOptions(value) {
 }
 
 function fileKind(file) {
-  const name = file.name.toLowerCase();
+  const name = (file.name || "").toLowerCase();
   const type = (file.type || "").toLowerCase();
   if (type === "image/svg+xml" || name.endsWith(".svg")) return "";
   if (type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(name)) return "image";
   if (type.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg|3gp|mkv|avi)$/.test(name)) return "video";
-  return "";
+  return "file";
+}
+
+function sizeLimit(kind) {
+  return kind === "image" ? PHOTO_LIMIT : FILE_LIMIT;
+}
+
+function kindLabel(kind) {
+  if (kind === "video") return "Video";
+  if (kind === "image") return "Photo";
+  return "File";
 }
 
 async function snapshotFiles(list) {
@@ -395,21 +448,22 @@ function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace,
         }}
         className={`flex w-full flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-6 text-center transition ${over ? "border-ink bg-ink/[0.04]" : "border-ink/20 bg-surface"}`}
       >
-        <span className="text-sm font-medium">{files.length ? "Add another photo or video" : "Add photos or videos"}</span>
+        <span className="text-sm font-medium">{files.length ? "Add another file" : "Add files"}</span>
         <span className="text-xs leading-5 text-mute">
-          Add more than one. Photos under 10 MB, videos under 25 MB. Drop them here, choose from your device, or use Capture screen and Record screen. The photo or video is added to this ticket.
+          Add more than one. Photos under 10 MB, other files under 25 MB. Drop them here, choose from your device, or use Capture screen and Record screen.
         </span>
-        <ScreenCapture captureRef={captureRef} disabled={disabled || full || !!reading} maxBytes={VIDEO_LIMIT} onCapture={(file) => take([file])} onError={setLocalError}>
-          <FilePicker accept="image/*" disabled={disabled || full} onPick={take}>
-            Add photos
-          </FilePicker>
-          <FilePicker accept="video/*" disabled={disabled || full} onPick={take}>
-            Add videos
+        <ScreenCapture captureRef={captureRef} disabled={disabled || full || !!reading} maxBytes={FILE_LIMIT} onCapture={(file) => take([file])} onError={setLocalError}>
+          <FilePicker disabled={disabled || full} onPick={take}>
+            Add files
           </FilePicker>
         </ScreenCapture>
       </div>
       {reading ? <p className="mt-3 text-sm font-medium">Adding {reading}</p> : null}
-      {localError || error ? <p className="mt-3 text-sm font-medium">{localError || error}</p> : null}
+      {localError || error ? (
+        <p role="alert" className={`mt-3 ${alertClass}`}>
+          {localError || error}
+        </p>
+      ) : null}
       {files.length ? (
         <div ref={listRef} className="mt-3 rounded-xl border border-ink/15 bg-mist/70 p-3" aria-live="polite">
           <p className="text-sm font-semibold">{files.length === 1 ? "1 file added" : `${files.length} files added`}</p>
@@ -418,7 +472,7 @@ function AttachmentField({ captureRef, files, error, disabled, onAdd, onReplace,
             {files.map((item) => (
               <li key={item.id} className="flex items-center gap-3 rounded-lg border border-ink/10 bg-paper px-3 py-2">
                 <span className="inline-flex shrink-0 rounded-full bg-ink px-2 py-0.5 text-[11px] font-medium text-paper">
-                  {item.kind === "video" ? "Video" : "Photo"}
+                  {kindLabel(item.kind)}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{item.file.name}</span>
@@ -455,7 +509,7 @@ function FilePicker({ accept, disabled, onPick, children }) {
     <label className={`inline-flex cursor-pointer items-center rounded-full border border-ink/15 bg-paper px-3 py-1.5 text-xs font-medium ${disabled ? "cursor-not-allowed opacity-40" : "hover:bg-ink/[0.04]"}`}>
       <input
         type="file"
-        accept={accept}
+        accept={accept || undefined}
         multiple
         disabled={disabled}
         className="sr-only"
@@ -484,6 +538,16 @@ function FormSection({ title, children }) {
   );
 }
 
+function ReadOnlyField({ label, value, empty }) {
+  const text = value?.trim();
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium">{label}</p>
+      <p className={`rounded-xl border border-ink/10 bg-mist px-3.5 py-2.5 text-sm ${text ? "text-ink" : "text-mute"}`}>{text || empty}</p>
+    </div>
+  );
+}
+
 function Field({ label, id, error, className = "", children }) {
   return (
     <div className={className}>
@@ -491,7 +555,7 @@ function Field({ label, id, error, className = "", children }) {
         {label}
       </label>
       {children}
-      {error ? <p className="mt-1.5 text-xs text-ink">{error}</p> : null}
+      {error ? <p className="mt-1.5 text-xs text-danger">{error}</p> : null}
     </div>
   );
 }
@@ -499,7 +563,7 @@ function Field({ label, id, error, className = "", children }) {
 function TextField({ label, id, value, onChange, error, inputRef, className, ...props }) {
   return (
     <Field label={label} id={id} error={error} className={className}>
-      <input id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? "border-ink ring-4 ring-ink/10" : ""}`} {...props} />
+      <input id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? fieldErrorClass : ""}`} {...props} />
     </Field>
   );
 }
@@ -516,7 +580,7 @@ function SelectField({ label, id, value, onChange, options, choices, placeholder
   const items = options || (choices || []).map((item) => ({ name: item, label: item }));
   return (
     <Field label={label} id={id} error={error} className={className}>
-      <select id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? "border-ink ring-4 ring-ink/10" : ""}`} {...props}>
+      <select id={id} ref={inputRef} value={value} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} ${error ? fieldErrorClass : ""}`} {...props}>
         <option value="">{placeholder}</option>
         {items.map((item) => (
           <option key={item.name} value={item.name}>

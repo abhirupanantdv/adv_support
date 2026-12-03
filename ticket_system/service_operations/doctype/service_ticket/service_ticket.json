@@ -204,7 +204,7 @@
       "fieldname": "ticket_type",
       "fieldtype": "Select",
       "label": "Ticket Type",
-      "options": "Incident\nService Request\nAlert\nPreventive Maintenance\nGeneral Support\nBreakdown\nRemote Support\nOnsite Support\nInstallation\nWarranty Claim\nAMC Support\nRental Support\nConsumable Request\nConfiguration\nNetwork Support\nSoftware Support\nOther",
+      "options": "Incident\nService Request\nPreventive Maintenance\nGeneral Support\nBreakdown\nRemote Support\nOnsite Support\nInstallation\nWarranty Claim\nAMC Support\nRental Support\nConsumable Request\nConfiguration\nNetwork Support\nSoftware Support\nOther",
       "in_standard_filter": 1
     },
     {
@@ -698,7 +698,7 @@
     }
   ],
   "istable": 0,
-  "modified": "2026-08-20 00:00:00.000000",
+  "modified": "2026-11-26 19:27:00.000000",
   "module": "Service Operations",
   "name": "Service Ticket",
   "permissions": [
@@ -708,9 +708,7 @@
       "report": 1,
       "write": 1,
       "create": 1,
-      "delete": 1,
-      "submit": 1,
-      "cancel": 1
+      "delete": 1
     },
     {
       "role": "Service Dispatcher",

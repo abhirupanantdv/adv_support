@@ -204,6 +204,116 @@ def _create_customer(doc):
 	return customer.name
 
 
+def ensure_ticket_contact(customer, full_name, email, mobile="", user=""):
+	"""Link a Contact for this customer. Creates one when the email is new. Never creates a User."""
+	email = str(email or "").strip()
+	customer = str(customer or "").strip()
+	if not email or not customer or not frappe.db.exists("DocType", "Contact"):
+		return ""
+	if not frappe.db.exists("Customer", customer):
+		return ""
+
+	mobile = str(mobile or "").strip()[:140]
+	user = str(user or "").strip()
+	if user and not frappe.db.exists("User", user):
+		user = ""
+
+	existing = _contacts_for_email(email, limit=5)
+	if existing:
+		contact = frappe.get_doc("Contact", existing[0])
+		changed = False
+		if not contact.has_link("Customer", customer):
+			contact.append("links", {"link_doctype": "Customer", "link_name": customer})
+			changed = True
+		if mobile and not (contact.mobile_no or "").strip():
+			contact.add_phone(mobile, is_primary_mobile_no=1)
+			changed = True
+		if user and contact.meta.has_field("user") and not contact.user:
+			contact.user = user
+			changed = True
+		if changed:
+			contact.flags.ignore_mandatory = True
+			contact.save(ignore_permissions=True)
+		return contact.name
+
+	display = str(full_name or "").strip() or email
+	contact = frappe.new_doc("Contact")
+	contact.first_name = display[:140]
+	contact.append("email_ids", {"email_id": email, "is_primary": 1})
+	contact.append("links", {"link_doctype": "Customer", "link_name": customer})
+	if mobile:
+		contact.append("phone_nos", {"phone": mobile, "is_primary_mobile_no": 1})
+	if user and contact.meta.has_field("user"):
+		contact.user = user
+	contact.flags.ignore_mandatory = True
+	contact.insert(ignore_permissions=True)
+	return contact.name
+
+
+def ensure_manager_account(full_name, email):
+	"""Use the user for this email, or create a website user with a separate customer.
+
+	The automatic customer hook is skipped during insert so the new contact link
+	does not make this person a portal user of the ticket's customer.
+	"""
+	email = str(email or "").strip()
+	if "@" not in email or not frappe.db.exists("DocType", "User"):
+		return ""
+	existing = _user_for_email(email)
+	if existing:
+		return existing
+
+	from ticket_system.permissions import ensure_customer_ticket_read
+
+	ensure_customer_ticket_read()
+	display = str(full_name or "").strip() or email
+	muted = bool(frappe.flags.mute_messages)
+	frappe.flags.mute_messages = True
+	frappe.flags.creating_portal_customer = True
+	created = None
+	try:
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": display[:140],
+				"user_type": "Website User",
+				"send_welcome_email": 1,
+				"enabled": 1,
+			}
+		)
+		user.flags.ignore_permissions = True
+		user.insert(ignore_permissions=True)
+		created = user
+		if frappe.db.exists("Role", "Customer"):
+			user.add_roles("Customer")
+	except Exception:
+		frappe.log_error(title="Ticket manager user", message=frappe.get_traceback())
+		found = _user_for_email(email)
+		created = frappe.get_doc("User", found) if found else None
+	finally:
+		frappe.flags.creating_portal_customer = False
+		frappe.flags.mute_messages = muted
+
+	if not created:
+		return ""
+	try:
+		if not _portal_customer_for_user(created):
+			_create_customer(created)
+	except Exception:
+		frappe.log_error(title="Ticket manager customer", message=frappe.get_traceback())
+	return created.name
+
+
+def _user_for_email(email):
+	email = str(email or "").strip()
+	if not email:
+		return ""
+	if frappe.db.exists("User", email):
+		return email
+	return frappe.db.get_value("User", {"email": email}, "name") or ""
+
+
 def _ensure_party_contact(customer_name, doc):
 	email = _email(doc)
 	if not email or not frappe.db.exists("DocType", "Contact"):

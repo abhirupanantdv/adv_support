@@ -96,7 +96,7 @@ class CommandCenter {
 
 	load_options() {
 		frappe.call({
-			method: "ticket_system.ticket_system.page.it_service_command_center.it_service_command_center.get_options",
+			method: "ticket_system.it_service_management.page.it_service_command_center.it_service_command_center.get_options",
 			callback: (r) => {
 				if (r.message && r.message.default_period) {
 					this.controls.period.set_value(r.message.default_period);
@@ -109,7 +109,7 @@ class CommandCenter {
 		this.collect_filters();
 		this.render_loading();
 		frappe.call({
-			method: "ticket_system.ticket_system.page.it_service_command_center.it_service_command_center.get_dashboard",
+			method: "ticket_system.it_service_management.page.it_service_command_center.it_service_command_center.get_dashboard",
 			args: {
 				tab: this.active_tab,
 				filters: this.filters,

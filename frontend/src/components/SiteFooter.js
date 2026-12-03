@@ -35,12 +35,7 @@ export default function SiteFooter() {
 
           <div className="text-sm">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-white/45">Desk</p>
-            <p className="mt-2.5 leading-7 text-white/70">
-              Monday–Friday
-              <br />
-              9:00–18:00 IST
-            </p>
-            <a href="mailto:support@anantdv.com" className="mt-3 inline-block text-white/80 outline-none transition hover:text-white focus-visible:text-white">
+            <a href="mailto:support@anantdv.com" className="mt-2.5 inline-block text-white/80 outline-none transition hover:text-white focus-visible:text-white">
               support@anantdv.com
             </a>
           </div>

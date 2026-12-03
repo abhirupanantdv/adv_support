@@ -13,9 +13,11 @@
   --mist: #edf5f7;
   --mute: #3f5a6b;
   --brand: #091f2b;
+  --accent: #087e83;
+  --danger: #9c3b32;
   --page: #ffffff;
   --frost: rgba(255, 255, 255, 0.82);
-  --wash-cyan: rgba(26, 204, 208, 0.16);
+  --wash-cyan: rgba(8, 126, 131, 0.16);
   --wash-amber: rgba(253, 176, 84, 0.12);
   color-scheme: light;
 }
@@ -31,9 +33,10 @@
     --mist: #173244;
     --mute: #a9c3d0;
     --brand: #0c2433;
+    --danger: #f0b4ad;
     --page: #07141c;
     --frost: rgba(7, 20, 28, 0.84);
-    --wash-cyan: rgba(26, 204, 208, 0.16);
+    --wash-cyan: rgba(8, 126, 131, 0.16);
     --wash-amber: rgba(253, 176, 84, 0.09);
     color-scheme: dark;
   }
@@ -49,7 +52,10 @@
   --color-mist: var(--mist);
   --color-mute: var(--mute);
   --color-brand: var(--brand);
-  --color-cyan: #1accd0;
+  --color-accent: var(--accent);
+  --color-accent-ink: #06686c;
+  --color-danger: var(--danger);
+  --color-cyan: #5eabae;
   --color-amber: #fdb054;
   --font-sans: var(--font-geist-sans), sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -69,6 +75,7 @@ html {
   --surface: #ffffff;
   --paper: #ffffff;
   --brand: #102a38;
+  --danger: #9c3b32;
   color: #102a38;
   background-color: #ffffff;
 }
@@ -120,14 +127,17 @@ body::after {
   color: var(--paper);
 }
 
-* {
-  scrollbar-width: none;
-}
-
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+/* Ticket chat stays a white sheet so bubbles read against it in either system theme. */
+.chat-sheet {
+  --ink: #102a38;
+  --ink-soft: #102a38;
+  --foreground: #102a38;
+  --mute: #607787;
+  --mist: #f1f6f6;
+  --surface: #ffffff;
+  --paper: #ffffff;
+  background-color: #ffffff;
+  color: #102a38;
 }
 
 .thread-log {
@@ -136,10 +146,15 @@ body::after {
   scrollbar-width: none;
 }
 
-.thread-log::-webkit-scrollbar {
+.thread-log::-webkit-scrollbar,
+.hide-scroll::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
+}
+
+.hide-scroll {
+  scrollbar-width: none;
 }
 
 .desk-canvas {
@@ -322,6 +337,7 @@ body::after {
 }
 
 .page-layer::-webkit-scrollbar,
+.thin-scroll::-webkit-scrollbar,
 [data-status-menu]::-webkit-scrollbar {
   display: block;
   width: 10px;
@@ -329,6 +345,7 @@ body::after {
 }
 
 .page-layer::-webkit-scrollbar-thumb,
+.thin-scroll::-webkit-scrollbar-thumb,
 [data-status-menu]::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
@@ -337,10 +354,12 @@ body::after {
 }
 
 .page-layer::-webkit-scrollbar-track,
+.thin-scroll::-webkit-scrollbar-track,
 [data-status-menu]::-webkit-scrollbar-track {
   background: transparent;
 }
 
+.thin-scroll,
 [data-status-menu] {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink) 42%, transparent) transparent;

@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import DocumentTitle from "@/components/DocumentTitle";
 import Logo from "@/components/Logo";
 import { returnHref, signIn } from "@/lib/auth";
-import { fieldClass, primaryBtn } from "@/components/ui";
+import { alertClass, fieldClass, primaryBtn } from "@/components/ui";
 
 export default function LoginPage() {
   const location = useLocation();
@@ -137,7 +137,7 @@ export default function LoginPage() {
               </>
             )}
             {error ? (
-              <p role="alert" className="rounded-xl bg-mist px-3 py-2 text-sm text-ink">
+              <p role="alert" className={alertClass}>
                 {error}
               </p>
             ) : null}

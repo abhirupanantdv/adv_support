@@ -1,7 +1,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from ticket_system.ticket_system.page.it_service_command_center.it_service_command_center import (
+from ticket_system.it_service_management.page.it_service_command_center.it_service_command_center import (
 	get_dashboard,
 )
 from ticket_system.services.dashboard.common import (

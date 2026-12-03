@@ -9,7 +9,7 @@ const doctypesPath = path.resolve(root, "../config/doctypes.json");
 const DOCTYPE_KEYS = ["ticket", "customer", "site", "contact", "equipment", "file"];
 
 const CATEGORY_FALLBACK = ["Network", "Cabling", "Power", "Application", "Hardware", "Printer", "Software", "Connectivity", "Other"];
-const PRIORITY_FALLBACK = ["Critical", "High", "Medium", "Low"];
+const PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"];
 
 const TICKET_FIELDS = [
   "name",
@@ -31,6 +31,8 @@ const TICKET_FIELDS = [
   "creation",
   "modified",
   "reported_datetime",
+  "reported_by",
+  "managed_by_self",
 ];
 
 function doctypes() {
@@ -494,6 +496,13 @@ async function route(env, req, res, requestUrl) {
     send(res, 200, { tickets: await loadTickets(env) });
     return;
   }
+  const statusPass = pathname.match(/^\/api\/erp\/pass\/([^/]+)$/);
+  if (req.method === "GET" && statusPass) {
+    const token = decodeURIComponent(statusPass[1]);
+    const body = await erp(env, `/api/method/ticket_system.api.ticket_status?token=${encodeURIComponent(token)}`);
+    send(res, 200, body.message ?? body);
+    return;
+  }
   const one = pathname.match(/^\/api\/erp\/tickets\/([^/]+)$/);
   if (req.method === "GET" && one) {
     const ticket = await loadTicket(env, decodeURIComponent(one[1]));
@@ -652,32 +661,39 @@ async function loadOptions(env) {
     impacts: fields.impacts,
     priorities: fields.priorities,
     statuses: fields.statuses,
+    requester: await requesterProfile(env),
     warnings: warnings.join(" "),
   };
 }
 
+async function requesterProfile(env) {
+  try {
+    const body = await erp(env, "/api/method/ticket_system.api.get_options");
+    const profile = body.message?.requester || body.requester;
+    if (profile) return profile;
+  } catch {
+    /* The form still works if the profile call is unavailable. */
+  }
+  const user = String(env._portalUser || "").trim();
+  return { name: "", email: user.includes("@") ? user : "", mobile: "" };
+}
+
 async function loadTickets(env) {
-  const customer = await portalCustomer(env);
-  if (!customer) return [];
-  const rows = await erpList(env, doctypes().ticket, {
-    fields: TICKET_FIELDS,
-    filters: [["customer", "=", customer]],
-    orderBy: "modified desc",
-  });
-  const files = await loadTicketFiles(env);
-  const labels = await subCategoryLabels(env, rows.map((row) => row.sub_category));
-  const comments = await loadComments(env, rows.map((row) => row.name));
-  const user = env._portalUser || "";
-  return rows.map((row) => mapTicket(row, files.get(row.name), labels, comments.get(row.name) || [], user));
+  const body = await erp(env, "/api/method/ticket_system.api.get_tickets");
+  return (body.message ?? body).tickets || [];
 }
 
 async function loadTicket(env, name) {
   if (!/^ST-\d{4}-\d+$/.test(name)) return null;
   const customer = await portalCustomer(env);
-  if (!customer) return null;
   const ticket = doctypes().ticket;
   const body = await erp(env, `/api/resource/${encodeURIComponent(ticket)}/${encodeURIComponent(name)}`);
-  if (body.data?.customer !== customer) return null;
+  const user = String(env._portalUser || "").trim().toLowerCase();
+  const contact = String(body.data?.contact_email || "").trim().toLowerCase();
+  const reported = String(body.data?.reported_by || "").trim().toLowerCase();
+  const sameCustomer = Boolean(customer) && body.data?.customer === customer;
+  const samePerson = Boolean(user) && (contact === user || reported === user);
+  if (!sameCustomer && !samePerson) return null;
   const comments = await loadComments(env, [name]);
   return mapTicket(
     body.data,
@@ -706,58 +722,21 @@ async function loadTicketFiles(env, name) {
 }
 
 async function createTicket(env, input) {
-  const options = await selectFields(env);
-  const subject = String(input.subject || "").trim();
-  const customer = await portalCustomer(env);
-  if (!subject) throw httpError(400, "Add a subject.");
-  if (!customer) throw httpError(403, "This account is not linked to a customer.");
-
-  const payload = {
-    naming_series: "ST-.YYYY.-.#####",
-    customer,
-    subject,
-  };
-  assign(payload, "customer_site", input.customerSite);
-  assign(payload, "contact_person", input.contactPerson);
-  const portalEmail = String(env._portalUser || "").trim();
-  assign(payload, "contact_email", portalEmail.includes("@") ? portalEmail : "");
-  assign(payload, "contact_mobile", input.contactMobile);
-  assign(payload, "customer_equipment", input.customerEquipment);
-  assignChoice(payload, "ticket_type", input.ticketType, options.ticketTypes, "ticket type");
-  const masters = await loadMasters(env, []);
-  const category = String(input.category || "").trim();
-  const subCategory = String(input.subCategory || "").trim();
-  if (category) {
-    if (!masters.ticketCategories.some((row) => row.name === category)) throw httpError(400, "Choose a category from the list.");
-    payload.category = category;
-  }
-  if (subCategory) {
-    const match = masters.subCategories.find((row) => row.name === subCategory);
-    if (!category || !match || match.category !== category) throw httpError(400, "Choose a sub category from the list.");
-    payload.sub_category = subCategory;
-  }
-  assignChoice(payload, "service_category", input.serviceCategory, options.categories, "service category");
-  assignChoice(payload, "impact", input.impact, options.impacts, "impact");
-  assignChoice(payload, "priority", input.priority, options.priorities, "priority");
-  const description = String(input.description || "").trim();
-  if (description) payload.description = toHtml(description);
-
-  const created = await erp(env, `/api/resource/${encodeURIComponent(doctypes().ticket)}`, {
+  const body = await erp(env, "/api/method/ticket_system.api.create_ticket", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(input),
   });
-
-  return { ticket: mapTicket(created.data, [], await subCategoryLabels(env, [created.data?.sub_category])), warning: "" };
+  return body.message ?? body;
 }
 
 async function uploadBuffer(env, docname, { filename, type, buffer }) {
   const kind = mediaKind(filename, type);
-  if (!kind) throw httpError(400, "Add a photo or a video.");
+  if (!kind) throw httpError(400, "This file type cannot be added.");
   if (!buffer.length) throw httpError(400, "The file is empty.");
-  const limit = kind === "video" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
-  if (buffer.length > limit) throw httpError(413, kind === "video" ? "Each video must be under 25 MB." : "Each photo must be under 10 MB.");
-  const safeName = safeFilename(filename, type || (kind === "video" ? "video/mp4" : "image/jpeg"));
+  const limit = kind === "image" ? 10 * 1024 * 1024 : 25 * 1024 * 1024;
+  if (buffer.length > limit) throw httpError(413, kind === "image" ? "Each photo must be under 10 MB." : "Each file must be under 25 MB.");
+  const safeName = safeFilename(filename, type || (kind === "video" ? "video/mp4" : kind === "image" ? "image/jpeg" : "application/octet-stream"));
   const form = new FormData();
   form.append("file", new Blob([buffer], { type: type || "application/octet-stream" }), safeName);
   form.append("doctype", doctypes().ticket);
@@ -930,18 +909,28 @@ async function loadComments(env, names) {
 
 function splitComment(html, byUrl) {
   const images = [];
-  const without = String(html || "").replace(/<(img|video)\b[^>]*>/gi, (tag, element) => {
-    const url = localFileUrl(attr(tag, "src"));
-    if (!url) return tag;
+  const take = (url, name, kind) => {
     const file = byUrl.get(url);
-    const kind = String(element).toLowerCase() === "video" ? "video" : "image";
-    const alt = unescapeHtml(attr(tag, "alt")).trim();
     images.push({
       id: file?.name || "",
       url: file?.name ? `/api/erp/file?name=${encodeURIComponent(file.name)}` : url,
-      name: file?.file_name || alt || (kind === "video" ? "Video" : "Photo"),
+      name: file?.file_name || name,
       kind,
     });
+  };
+  let without = String(html || "").replace(/<(img|video)\b[^>]*>/gi, (tag, element) => {
+    const url = localFileUrl(attr(tag, "src"));
+    if (!url) return tag;
+    const kind = String(element).toLowerCase() === "video" ? "video" : "image";
+    const alt = unescapeHtml(attr(tag, "alt")).trim();
+    take(url, alt || (kind === "video" ? "Video" : "Photo"), kind);
+    return "";
+  });
+  without = without.replace(/<a\b(?=[^>]*\bdata-kind\s*=\s*(?:"file"|'file'))[^>]*>[\s\S]*?<\/a>/gi, (tag) => {
+    const url = localFileUrl(attr(tag, "href"));
+    if (!url) return tag;
+    const name = unescapeHtml(tag.replace(/<[^>]+>/g, "")).trim() || "File";
+    take(url, name, "file");
     return "";
   });
   return { text: plain(without), images };
@@ -1007,8 +996,12 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
     customer: doc.customer || "",
     customerSite: doc.customer_site || "",
     contactPerson: doc.contact_person || "",
+    managerName: "",
     contactEmail: doc.contact_email || "",
     contactMobile: doc.contact_mobile || "",
+    reportedBy: doc.reported_by || "",
+    reportedByName: "",
+    managedBySelf: asBool(doc.managed_by_self, true),
     customerEquipment: doc.customer_equipment || "",
     ticketType: doc.ticket_type || "",
     category: doc.category || "",
@@ -1027,16 +1020,14 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
   };
 }
 
-function assign(payload, field, value) {
-  const text = String(value || "").trim();
-  if (text) payload[field] = text;
-}
-
-function assignChoice(payload, field, value, allowed, label) {
-  const text = String(value || "").trim();
-  if (!text) return;
-  if (allowed.length && !allowed.includes(text)) throw httpError(400, `Choose a ${label} from the list.`);
-  payload[field] = text;
+function asBool(value, fallback = true) {
+  if (value == null || value === "") return fallback;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return Boolean(value);
+  const text = String(value).trim().toLowerCase();
+  if (["0", "false", "no", "off"].includes(text)) return false;
+  if (["1", "true", "yes", "on"].includes(text)) return true;
+  return fallback;
 }
 
 function mapFile(file) {
@@ -1057,8 +1048,8 @@ function mediaKind(filename, type) {
   const mime = String(type || "").toLowerCase();
   if (mime === "image/svg+xml" || lower.endsWith(".svg")) return "";
   if (mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/.test(lower)) return "image";
-  if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg)$/.test(lower)) return "video";
-  return "";
+  if (mime.startsWith("video/") || /\.(mp4|webm|mov|m4v|ogg|3gp|mkv|avi)$/.test(lower)) return "video";
+  return "file";
 }
 
 function mimeFor(filename, kind) {
@@ -1078,7 +1069,7 @@ function mimeFor(filename, kind) {
     mov: "video/quicktime",
     ogg: "video/ogg",
   };
-  return types[ext] || (kind === "video" ? "video/mp4" : "image/jpeg");
+  return types[ext] || (kind === "video" ? "video/mp4" : kind === "image" ? "image/jpeg" : "application/octet-stream");
 }
 
 function groupFiles(files) {

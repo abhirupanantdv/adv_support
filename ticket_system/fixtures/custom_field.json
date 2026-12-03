@@ -27,6 +27,17 @@
   },
   {
     "doctype": "Custom Field",
+    "dt": "Service Ticket",
+    "fieldname": "managed_by_self",
+    "label": "I will manage this ticket",
+    "fieldtype": "Check",
+    "insert_after": "contact_mobile",
+    "default": "1",
+    "module": "Ticket System",
+    "name": "Service Ticket-managed_by_self"
+  },
+  {
+    "doctype": "Custom Field",
     "dt": "Employee",
     "fieldname": "service_warehouse",
     "label": "Service Warehouse",

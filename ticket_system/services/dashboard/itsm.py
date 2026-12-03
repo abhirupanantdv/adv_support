@@ -19,8 +19,8 @@ def get_itsm_dashboard(filters=None, force_refresh=False):
 		"sections": {
 			"kpis": [
 				_kpi("Open Incidents", _ticket_count({"ticket_type": "Incident", "status": ["not in", ["Resolved", "Closed", "Cancelled"]]}), _doctype_route("Service Ticket", {"ticket_type": "Incident"})),
-				_kpi("P1 Incidents", _ticket_count({"ticket_type": "Incident", "priority": "Critical", "status": ["not in", ["Resolved", "Closed", "Cancelled"]]}), _doctype_route("Service Ticket", {"ticket_type": "Incident", "priority": "Critical"}), "danger"),
-				_kpi("P2 Incidents", _ticket_count({"ticket_type": "Incident", "priority": "High", "status": ["not in", ["Resolved", "Closed", "Cancelled"]]}), _doctype_route("Service Ticket", {"ticket_type": "Incident", "priority": "High"}), "warning"),
+				_kpi("P1 Incidents", _ticket_count({"ticket_type": "Incident", "priority": "P1(Critical)", "status": ["not in", ["Resolved", "Closed", "Cancelled"]]}), _doctype_route("Service Ticket", {"ticket_type": "Incident", "priority": "P1(Critical)"}), "danger"),
+				_kpi("P2 Incidents", _ticket_count({"ticket_type": "Incident", "priority": "P2(High)", "status": ["not in", ["Resolved", "Closed", "Cancelled"]]}), _doctype_route("Service Ticket", {"ticket_type": "Incident", "priority": "P2(High)"}), "warning"),
 				_kpi("Major Incidents", frappe.db.count("Major Incident", {"status": ["not in", ["Closed"]]}), _doctype_route("Major Incident"), "danger"),
 				_kpi("SLA Compliance %", _sla_compliance(from_date, to_date), {"type": "report", "report": "Incident Summary"}, "normal", "percent"),
 				_kpi("Open Problems", frappe.db.count("ITSM Problem", {"status": ["not in", ["Closed", "Cancelled"]]}), _doctype_route("ITSM Problem")),

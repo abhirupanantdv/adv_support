@@ -9,8 +9,8 @@ def get_service_desk():
 		"kpis": {
 			"new": _ticket_count({"status": ["in", ["New", "Open"]]}),
 			"unassigned": _ticket_count({"assigned_to": ["in", ["", None]], "status": ["not in", ["Closed", "Cancelled"]]}),
-			"p1": _ticket_count({"priority": "Critical", "status": ["not in", ["Closed", "Cancelled"]]}),
-			"p2": _ticket_count({"priority": "High", "status": ["not in", ["Closed", "Cancelled"]]}),
+			"p1": _ticket_count({"priority": "P1(Critical)", "status": ["not in", ["Closed", "Cancelled"]]}),
+			"p2": _ticket_count({"priority": "P2(High)", "status": ["not in", ["Closed", "Cancelled"]]}),
 			"sla_at_risk": _ticket_count({"resolution_sla_status": "At Risk", "status": ["not in", ["Closed", "Cancelled"]]}),
 			"sla_breached": _ticket_count({"resolution_sla_status": "Breached", "status": ["not in", ["Closed", "Cancelled"]]}),
 			"major_incidents": frappe.db.count("Major Incident", {"status": ["not in", ["Closed"]]}),
@@ -18,7 +18,7 @@ def get_service_desk():
 		},
 		"my_queue": _tickets({"assigned_to": frappe.session.user}),
 		"unassigned_queue": _tickets({"assigned_to": ["in", ["", None]]}),
-		"critical_incidents": _tickets({"ticket_type": "Incident", "priority": "Critical"}),
+		"critical_incidents": _tickets({"ticket_type": "Incident", "priority": "P1(Critical)"}),
 		"sla_at_risk": _tickets({"resolution_sla_status": "At Risk"}),
 	}
 

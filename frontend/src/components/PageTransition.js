@@ -73,11 +73,12 @@ function renderPage(children, location) {
 const PageLayer = memo(
   function PageLayer({ location, className, suspended, children }) {
     const chat = location.pathname.endsWith("/chat");
+    const ticketDesk = /^\/tickets\/(?!new\/?$)[^/]+\/?$/.test(location.pathname);
     const page = renderPage(children, location);
 
     return (
       <div className={className} data-pathname={location.pathname} inert={suspended ? true : undefined} aria-hidden={suspended ? true : undefined}>
-        {chat ? (
+        {chat || ticketDesk ? (
           page
         ) : (
           <div className="flex min-h-full flex-col">

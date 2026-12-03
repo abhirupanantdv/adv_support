@@ -128,7 +128,7 @@ def get_setting(fieldname):
 
 
 def make_cache_key(tab, filters):
-	return "it_service_management:command_center:{0}:{1}:{2}".format(
+	return "ticket_system:command_center:{0}:{1}:{2}".format(
 		frappe.session.user,
 		tab,
 		sha256(json.dumps(filters.__dict__, sort_keys=True).encode()).hexdigest()[:16],
@@ -150,7 +150,7 @@ def build_overview(filters, settings):
 	rental_revenue = get_rental_revenue(filters)
 	recurring = get_recurring_revenue(filters)
 	open_tickets = count_docs("Service Ticket", {"status": ("in", OPEN_TICKET_STATUSES)}, filters)
-	critical_tickets = count_docs("Service Ticket", {"priority": "Critical", "status": ("in", OPEN_TICKET_STATUSES)}, filters)
+	critical_tickets = count_docs("Service Ticket", {"priority": "P1(Critical)", "status": ("in", OPEN_TICKET_STATUSES)}, filters)
 	sla = get_sla_health(filters)
 	unbilled = get_unbilled_revenue(filters)
 
@@ -192,7 +192,7 @@ def build_service(filters, settings):
 	return {
 		"kpis": [
 			kpi("Open Tickets", count_docs("Service Ticket", {"status": ("in", OPEN_TICKET_STATUSES)}, filters), "number", route_doctype("Service Ticket")),
-			kpi("Critical", count_docs("Service Ticket", {"priority": "Critical", "status": ("in", OPEN_TICKET_STATUSES)}, filters), "number", route_doctype("Service Ticket", {"priority": "Critical"}), status="critical"),
+			kpi("Critical", count_docs("Service Ticket", {"priority": "P1(Critical)", "status": ("in", OPEN_TICKET_STATUSES)}, filters), "number", route_doctype("Service Ticket", {"priority": "P1(Critical)"}), status="critical"),
 			kpi("SLA At Risk", count_docs("Service Ticket", {"response_sla_status": "At Risk"}, filters) + count_docs("Service Ticket", {"resolution_sla_status": "At Risk"}, filters), "number", route_report("SLA Performance Analysis"), status="warning"),
 			kpi("Jobs Today", count_docs("Service Job", {"scheduled_date": today()}, filters), "number", route_doctype("Service Job", {"scheduled_date": today()})),
 			kpi("Awaiting Parts", count_docs("Service Job", {"status": "Awaiting Parts"}, filters), "number", route_doctype("Service Job", {"status": "Awaiting Parts"}), status="warning"),
@@ -758,7 +758,7 @@ def get_high_maintenance_equipment(filters, limit=8):
 def get_recent_critical_tickets(filters):
 	if not doctype_exists("Service Ticket"):
 		return []
-	conditions, values = build_conditions("Service Ticket", {"priority": "Critical", "status": ("in", OPEN_TICKET_STATUSES)}, filters)
+	conditions, values = build_conditions("Service Ticket", {"priority": "P1(Critical)", "status": ("in", OPEN_TICKET_STATUSES)}, filters)
 	rows = frappe.db.sql(
 		"""select name ticket, customer, customer_equipment equipment, priority, status, assigned_technician technician,
 		resolution_due from `tabService Ticket` where {0} order by reported_datetime desc limit 10""".format(" and ".join(conditions)),
@@ -823,7 +823,7 @@ def get_latest(doctype, filters):
 
 
 def get_repeat_failure_count(filters):
-	return count_docs("Service Ticket", {"priority": ("in", ("Critical", "High"))}, filters)
+	return count_docs("Service Ticket", {"priority": ("in", ("P1(Critical)", "P2(High)"))}, filters)
 
 
 class ManagementAlertEngine:
@@ -835,9 +835,9 @@ class ManagementAlertEngine:
 		include = set(include or ["critical_tickets", "sla", "unbilled_service", "meter", "contract_expiry", "loss_making", "equipment"])
 		alerts = []
 		if "critical_tickets" in include:
-			count = count_docs("Service Ticket", {"priority": "Critical", "status": ("in", OPEN_TICKET_STATUSES)}, self.filters)
+			count = count_docs("Service Ticket", {"priority": "P1(Critical)", "status": ("in", OPEN_TICKET_STATUSES)}, self.filters)
 			if count:
-				alerts.append(alert("critical", "critical_tickets", _("{0} critical tickets currently open").format(count), route_doctype("Service Ticket", {"priority": "Critical"})))
+				alerts.append(alert("critical", "critical_tickets", _("{0} critical tickets currently open").format(count), route_doctype("Service Ticket", {"priority": "P1(Critical)"})))
 		if "sla" in include:
 			breached = count_docs("Service Ticket", {"resolution_sla_status": "Breached"}, self.filters)
 			at_risk = count_docs("Service Ticket", {"resolution_sla_status": "At Risk"}, self.filters)
