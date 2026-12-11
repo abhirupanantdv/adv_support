@@ -91,13 +91,7 @@ export async function siteCsrfHeaders() {
 }
 
 async function siteSession() {
-  const response = await fetch("/api/method/frappe.auth.get_logged_user", {
-    credentials: "same-origin",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) return null;
-  const body = await response.json().catch(() => ({}));
-  const user = typeof body.message === "string" ? body.message : "";
+  const user = cookieValue("user_id");
   if (!user || user === "Guest") return null;
   return { user, fullName: cookieValue("full_name") || user };
 }
@@ -117,14 +111,14 @@ async function siteSignIn({ usr, pwd, otp, tmpId }) {
     body,
   });
   const payload = await response.json().catch(() => ({}));
-  if (payload.verification && payload.message !== "Logged In") {
+  if (payload.verification && !signedIn(payload.message)) {
     return {
       status: "otp",
       prompt: payload.verification.prompt || payload.verification.method || "Enter the verification code",
       tmpId: payload.tmp_id || "",
     };
   }
-  if (!response.ok || payload.message !== "Logged In") throw new Error(failureText(payload));
+  if (!response.ok || !signedIn(payload.message)) throw new Error(failureText(payload));
   return {
     status: "ok",
     user: cookieValue("user_id") || usr,
@@ -153,6 +147,10 @@ function cookieValue(name) {
   } catch {
     return match[1];
   }
+}
+
+function signedIn(message) {
+  return message === "Logged In" || message === "No App";
 }
 
 function failureText(payload, fallback = "Those credentials were not accepted.") {

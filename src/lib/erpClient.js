@@ -164,6 +164,76 @@ export async function postReply(id, message, images = []) {
   );
 }
 
+export async function postResolutionDecision(id, decision, reason = "") {
+  const payload = { decision, reason };
+  if (ON_SITE) {
+    return siteCall("portal_resolution_decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: id, ...payload }),
+    });
+  }
+  return readJson(
+    await fetch(`/api/erp/tickets/${encodeURIComponent(id)}/resolution`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+  );
+}
+
+export async function postCancellation(id, reason) {
+  if (ON_SITE) {
+    return siteCall("portal_request_cancellation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: id, reason }),
+    });
+  }
+  return readJson(
+    await fetch(`/api/erp/tickets/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    }),
+  );
+}
+
+export async function fetchResolutionLink(token) {
+  const encoded = encodeURIComponent(token);
+  if (!ON_SITE) {
+    const response = await fetch(`/api/erp/resolution/${encoded}`, { headers: { Accept: "application/json" } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "This resolution link couldn't be loaded.");
+    return body.ticket || null;
+  }
+  const response = await fetch(`/api/method/ticket_system.api.resolution_link?token=${encoded}`, {
+    credentials: "same-origin",
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.exc_type || body.exception) throw new Error("This resolution link couldn't be loaded.");
+  return body.message?.ticket ?? null;
+}
+
+export async function submitResolutionLink(token, decision, reason = "") {
+  const payload = { token, decision, reason };
+  if (ON_SITE) {
+    return siteCall("submit_resolution_decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  }
+  return readJson(
+    await fetch(`/api/erp/resolution/${encodeURIComponent(token)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, reason }),
+    }),
+  );
+}
+
 export async function uploadTicketFile(id, file) {
   if (ON_SITE) {
     const form = new FormData();

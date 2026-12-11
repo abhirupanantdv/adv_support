@@ -1,0 +1,171 @@
+Service Ticket workflow gates
+Sections 8 to 10. The ticket keeps one ST- number for its whole life.
+
+================================================================================
+8. STATUS PATH
+================================================================================
+
+Code: VALID_TRANSITIONS on ServiceTicket.
+
+A save that tries any other change raises:
+  Invalid Service Ticket status transition: {old} to {new}.
+
+From                Allowed next status
+-----------------   -------------------------------------------------------
+(new document)      New, Open
+New                 Open, Assigned, Pending, Awaiting Customer, Cancelled
+Open                Assigned, In Progress, Remote Support, Onsite Required,
+                    Pending, Awaiting Customer, Cancelled
+Assigned            Remote Support, Scheduled, In Progress, Work In Progress,
+                    Pending, Awaiting Customer, Cancelled
+Remote Support      Remote Resolved, Onsite Required, Awaiting Customer,
+                    Cancelled
+Remote Resolved     Resolved, Onsite Required
+Onsite Required     Scheduled, Assigned, Cancelled
+Scheduled           In Progress, Work In Progress, Awaiting Parts,
+                    Awaiting Customer, Resolved, Cancelled
+In Progress         Pending, Awaiting Customer, Awaiting Parts, Resolved,
+                    Cancelled
+Pending             Assigned, In Progress, Work In Progress, Resolved,
+                    Cancelled
+Awaiting Customer   Assigned, Remote Support, Work In Progress, Resolved,
+                    Cancelled
+Awaiting Parts      Scheduled, Work In Progress, Resolved, Cancelled
+Work In Progress    Awaiting Customer, Awaiting Parts, Resolved, Cancelled
+Resolved            Closed, Reopen Requested
+Reopen Requested    Work In Progress, Resolved, Cancelled
+Closed              Closed only
+Cancelled           Cancelled only
+
+Staying on the same status is always allowed. A normal save cannot set
+Cancelled. That status is reached only when a manager approves a
+cancellation request. A duplicate email document that only carried a reply
+is still set to Cancelled directly after insert, so it does not stay as a
+second open ticket.
+
+Resolved cannot jump straight to Work In Progress. The next status is
+Reopen Requested, on the same ticket.
+
+
+================================================================================
+9. WORKING AND SOLVING THE TICKET
+================================================================================
+
+--------------------------------------------------------------------------------
+9.5 How the ticket is closed
+--------------------------------------------------------------------------------
+
+Button: Close Ticket
+Method: ServiceTicket.close_ticket
+
+Refused unless:
+
+  - status is already Resolved
+  - the customer has approved the resolution
+  - resolution is filled
+  - no Service Job on this ticket is still open
+
+Setting the status to Closed by hand has the same requirements.
+
+--------------------------------------------------------------------------------
+9.6 Reopen
+--------------------------------------------------------------------------------
+
+A customer email reply, a portal reply, or a rejected resolution on a
+Resolved ticket sets Reopen Requested. The ticket number does not change.
+
+Closed is not reopened.
+
+Mark Valid (group manager, Service Manager, ITSM Service Manager, or
+System Manager) sets Work In Progress, assigns the default L1 group, clears
+the assigned user, and emails that group.
+
+Not Valid returns the ticket to Resolved.
+
+--------------------------------------------------------------------------------
+9.7 Cancel
+--------------------------------------------------------------------------------
+
+Request Cancellation requires a message. The status stays unchanged and
+cancellation state becomes Pending Approval.
+
+Approve sets Cancelled and keeps the message.
+Reject sets cancellation state to Rejected.
+
+Resolved and Closed cannot be cancelled this way.
+
+--------------------------------------------------------------------------------
+9.8 Acknowledgement from the email queue
+--------------------------------------------------------------------------------
+
+On insert, when contact email is set and this is not a reply carrier, the
+first customer letter says the ticket has been received and shows the status
+Received. The fixture acknowledgement notice stays disabled.
+
+When that received Email Queue row becomes Sent and the ticket is still New
+or Open, the customer is sent the opened letter. Its status is Opened.
+
+When the received row becomes Sent and the ticket is still New:
+
+  status becomes Open
+  Open Time is the queue row's sent time
+
+A ticket that is already Open stays Open. If the ticket has already moved
+past Open, the status stays and only an empty Open Time is filled. A ticket
+with no contact email is not opened by this mail.
+
+Open Time is read-only. Changing status does not fill it. A value typed on
+save is discarded unless that confirmation mail is being applied.
+
+First response time is empty while the ticket stays Open. It is filled with
+the save time when the status changes from Open to any other status. A time
+already stored is left in place.
+
+--------------------------------------------------------------------------------
+9.9 Escalation
+--------------------------------------------------------------------------------
+
+Assignment groups have a support level (L1 to L5) and an Escalate To link.
+IT Service Settings holds the default L1 group. A new ticket with no group
+uses the Service Request Type default when that applies, otherwise the L1
+group. That group is emailed once.
+
+Escalate requires a reason. The group does not change until a manager
+approves. Approve moves assignment group to Escalate To, clears the assigned
+user, and emails the next group. Reject leaves the group in place.
+
+--------------------------------------------------------------------------------
+9.10 Resolution approval
+--------------------------------------------------------------------------------
+
+When the ticket becomes Resolved, the customer is emailed a signed link to
+approve or reject. The portal shows the same actions. Close is refused
+until the decision is Approved. Reject requires a message and opens Reopen
+Requested on this same ticket.
+
+--------------------------------------------------------------------------------
+9.11 Missing customer details
+--------------------------------------------------------------------------------
+
+If customer or contact email is still empty after lookup, information status
+is Missing. Work In Progress and Resolved are refused until a decision is
+saved: Await customer (status Awaiting Customer) or Escalate (the escalation
+approval, with a reason).
+
+
+================================================================================
+10. SLA PAUSE
+================================================================================
+
+Pending, Awaiting Customer, and Awaiting Parts pause the clock.
+sla_pause_started_at holds the start. Leaving the status adds those minutes
+to paused_sla_minutes once.
+
+Resolution Due is empty until a desk user enters it. Pause minutes do not
+move that deadline. response_due still moves by the response pause until
+the first response is stamped. actual_resolution_minutes is elapsed time
+minus the closed pause. The hourly job refreshes response_due and compares
+SLA status with the stored resolution_due. An empty resolution deadline
+leaves the resolution SLA status unset.
+
+Escalation approval and reopen validation do not pause the clock.

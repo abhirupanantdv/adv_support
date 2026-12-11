@@ -4,6 +4,7 @@ import AttachmentPanel from "@/components/AttachmentPanel";
 import EmailThread from "@/components/EmailThread";
 import TicketQr from "@/components/TicketQr";
 import { useTickets } from "@/components/TicketsProvider";
+import { postCancellation, postResolutionDecision } from "@/lib/erpClient";
 import { IconBack, Mark, MissingTicket, PageSkeleton, StatusPill, priorityTone } from "@/components/ui";
 
 export default function TicketDetail() {
@@ -13,6 +14,12 @@ export default function TicketDetail() {
   const { tickets, hydrated, now, copyId, reloadTickets, sendMessage } = useTickets();
   const ticket = tickets.find((item) => item.id === id) ?? null;
   const [lookup, setLookup] = useState("");
+  const [gateError, setGateError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
 
   useEffect(() => {
     if (!hydrated || ticket || lookup === id || lookup === `pending:${id}`) return undefined;
@@ -29,6 +36,25 @@ export default function TicketDetail() {
   const status = ticket.status || ticket.erpStatus;
   const description = ticket.description?.trim() || "";
   const fileCount = ticket.attachments?.length || 0;
+  const canDecide = status === "Resolved" && ticket.resolutionDecision !== "Approved";
+  const canCancel = !["Closed", "Cancelled", "Resolved"].includes(status) && ticket.cancellationState !== "Pending Approval";
+
+  async function runGate(action) {
+    setBusy(true);
+    setGateError("");
+    try {
+      await action();
+      setRejecting(false);
+      setCancelling(false);
+      setRejectReason("");
+      setCancelReason("");
+      await reloadTickets();
+    } catch (error) {
+      setGateError(error.message || "The ticket could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col pt-16">
@@ -97,6 +123,57 @@ export default function TicketDetail() {
             </span>
           </header>
           {uploadWarning ? <p className="shrink-0 border-b border-ink/10 px-4 py-2 text-sm text-ink">{uploadWarning}</p> : null}
+          {canDecide || canCancel || ticket.cancellationState === "Pending Approval" ? (
+            <div className="shrink-0 space-y-3 border-b border-ink/10 px-4 py-3">
+              {ticket.cancellationState === "Pending Approval" ? (
+                <p className="text-sm text-mute">Cancellation is waiting for a manager.</p>
+              ) : null}
+              {canDecide ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={busy} onClick={() => runGate(() => postResolutionDecision(ticket.id, "Approved"))} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50">
+                    Approve resolution
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setRejecting((open) => !open)} className="rounded-full px-3 py-1.5 text-sm ring-1 ring-ink/15 disabled:opacity-50">
+                    Reject resolution
+                  </button>
+                </div>
+              ) : null}
+              {rejecting ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    runGate(() => postResolutionDecision(ticket.id, "Rejected", rejectReason.trim()));
+                  }}
+                >
+                  <textarea value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} required rows={3} placeholder="What is still wrong?" className="w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm" />
+                  <button type="submit" disabled={busy || !rejectReason.trim()} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50">
+                    Send rejection
+                  </button>
+                </form>
+              ) : null}
+              {canCancel ? (
+                <button type="button" disabled={busy} onClick={() => setCancelling((open) => !open)} className="rounded-full px-3 py-1.5 text-sm ring-1 ring-ink/15 disabled:opacity-50">
+                  Request cancellation
+                </button>
+              ) : null}
+              {cancelling ? (
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    runGate(() => postCancellation(ticket.id, cancelReason.trim()));
+                  }}
+                >
+                  <textarea value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} required rows={3} placeholder="Why should this ticket be cancelled?" className="w-full rounded-xl border border-ink/15 bg-paper px-3 py-2 text-sm" />
+                  <button type="submit" disabled={busy || !cancelReason.trim()} className="rounded-full bg-ink px-3 py-1.5 text-sm text-paper disabled:opacity-50">
+                    Submit cancellation
+                  </button>
+                </form>
+              ) : null}
+              {gateError ? <p className="text-sm text-danger">{gateError}</p> : null}
+            </div>
+          ) : null}
           <EmailThread ticket={ticket} now={now} onSend={sendMessage} variant="desk" />
         </section>
 

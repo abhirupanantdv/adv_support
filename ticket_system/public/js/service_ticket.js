@@ -4,6 +4,7 @@ frappe.ui.form.on("Service Ticket", {
 	},
 	refresh(frm) {
 		setup_comment_media(frm);
+		show_system_times(frm);
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Create Service Job"), () => {
 				frm.call("create_service_job").then((r) => {
@@ -57,6 +58,7 @@ frappe.ui.form.on("Service Ticket", {
 					__("ITSM")
 				);
 			}
+			add_workflow_buttons(frm);
 		}
 	},
 	impact(frm) {
@@ -85,6 +87,67 @@ frappe.ui.form.on("Service Ticket", {
 		});
 	},
 });
+
+function show_system_times(frm) {
+	// System Settings hides empty read-only fields. These stamps stay on the form while they are still empty.
+	for (const fieldname of ["acknowledged_at", "first_response_datetime"]) {
+		const field = frm.get_field(fieldname);
+		if (!field) continue;
+		field.df.get_status = () => "Read";
+		field.refresh();
+	}
+}
+
+function add_workflow_buttons(frm) {
+	const closed = ["Closed", "Cancelled"].includes(frm.doc.status);
+	if (!closed && frm.doc.escalation_state !== "Pending Approval" && frm.doc.assignment_group) {
+		frm.add_custom_button(__("Escalate"), () => {
+			prompt_text(__("Why is this ticket being escalated?"), __("Escalate"), (reason) => {
+				call_gate(frm, "request_escalation", { reason });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.escalation_state === "Pending Approval") {
+		frm.add_custom_button(__("Approve Escalation"), () => call_gate(frm, "approve_escalation"), __("Workflow"));
+		frm.add_custom_button(__("Reject Escalation"), () => call_gate(frm, "reject_escalation"), __("Workflow"));
+	}
+	if (!closed && frm.doc.status !== "Resolved" && frm.doc.cancellation_state !== "Pending Approval") {
+		frm.add_custom_button(__("Request Cancellation"), () => {
+			prompt_text(__("Why is this ticket being cancelled?"), __("Request cancellation"), (reason) => {
+				call_gate(frm, "request_cancellation", { reason });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.cancellation_state === "Pending Approval") {
+		frm.add_custom_button(__("Approve Cancellation"), () => call_gate(frm, "approve_cancellation"), __("Workflow"));
+		frm.add_custom_button(__("Reject Cancellation"), () => call_gate(frm, "reject_cancellation"), __("Workflow"));
+	}
+	if (frm.doc.information_status === "Missing" && !["Closed", "Cancelled", "Resolved"].includes(frm.doc.status)) {
+		frm.add_custom_button(__("Await Customer"), () => call_gate(frm, "await_customer_details"), __("Workflow"));
+		frm.add_custom_button(__("Escalate Missing Details"), () => {
+			prompt_text(__("Why is this ticket being escalated?"), __("Escalate"), (reason) => {
+				call_gate(frm, "escalate_missing_details", { reason });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.status === "Reopen Requested") {
+		frm.add_custom_button(__("Mark Valid"), () => call_gate(frm, "mark_reopen_valid"), __("Workflow"));
+		frm.add_custom_button(__("Not Valid"), () => call_gate(frm, "mark_reopen_invalid"), __("Workflow"));
+	}
+}
+
+function prompt_text(label, title, done) {
+	frappe.prompt(
+		[{ fieldname: "reason", fieldtype: "Small Text", label, reqd: 1 }],
+		(values) => done(values.reason),
+		title,
+		__("Submit")
+	);
+}
+
+function call_gate(frm, method, args) {
+	frm.call({ method, doc: frm.doc, args: args || {}, freeze: true }).then(() => frm.reload_doc());
+}
 
 const PHOTO_LIMIT = 10 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;

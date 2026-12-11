@@ -44,6 +44,23 @@
   "change_request",
   "status",
   "pending_reason",
+  "workflow_section",
+  "information_status",
+  "details_decision",
+  "escalation_state",
+  "escalation_reason",
+  "escalation_requested_by",
+  "escalation_requested_at",
+  "escalation_level",
+  "escalated_at",
+  "cancellation_state",
+  "cancellation_reason",
+  "cancellation_requested_by",
+  "reopen_request_reason",
+  "resolution_decision",
+  "resolution_decision_reason",
+  "acknowledgement_queue",
+  "acknowledgement_applied",
   "subject",
   "description",
   "customer_complaint",
@@ -84,6 +101,9 @@
   "resolution_datetime",
   "acknowledged_at",
   "paused_sla_minutes",
+  "sla_pause_started_at",
+  "response_pause_minutes",
+  "response_pause_frozen",
   "actual_response_minutes",
   "actual_resolution_minutes",
   "response_sla_status",
@@ -349,7 +369,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "New\nOpen\nAcknowledged\nAssigned\nRemote Support\nRemote Resolved\nOnsite Required\nScheduled\nIn Progress\nPending\nAwaiting Customer\nAwaiting Parts\nWork In Progress\nResolved\nClosed\nCancelled",
+   "options": "New\nOpen\nAssigned\nRemote Support\nRemote Resolved\nOnsite Required\nScheduled\nIn Progress\nPending\nAwaiting Customer\nAwaiting Parts\nWork In Progress\nResolved\nReopen Requested\nClosed\nCancelled",
    "search_index": 1
   },
   {
@@ -358,6 +378,117 @@
    "fieldtype": "Select",
    "label": "Pending Reason",
    "options": "\nWaiting for Customer\nWaiting for Vendor\nWaiting for Parts\nWaiting for Change\nWaiting for Problem Investigation\nScheduled\nOther"
+  },
+  {
+   "fieldname": "workflow_section",
+   "fieldtype": "Section Break",
+   "label": "Workflow"
+  },
+  {
+   "default": "Complete",
+   "fieldname": "information_status",
+   "fieldtype": "Select",
+   "label": "Information Status",
+   "options": "Complete\nMissing",
+   "read_only": 1
+  },
+  {
+   "fieldname": "details_decision",
+   "fieldtype": "Select",
+   "label": "Details Decision",
+   "options": "\nAwait Customer\nEscalate",
+   "read_only": 1
+  },
+  {
+   "fieldname": "escalation_state",
+   "fieldtype": "Select",
+   "label": "Escalation State",
+   "options": "\nPending Approval\nApproved\nRejected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "escalation_reason",
+   "fieldtype": "Small Text",
+   "label": "Escalation Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "escalation_requested_by",
+   "fieldtype": "Link",
+   "label": "Escalation Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "escalation_requested_at",
+   "fieldtype": "Datetime",
+   "label": "Escalation Requested At",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "escalation_level",
+   "fieldtype": "Int",
+   "label": "Escalation Level",
+   "read_only": 1
+  },
+  {
+   "fieldname": "escalated_at",
+   "fieldtype": "Datetime",
+   "label": "Escalated At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancellation_state",
+   "fieldtype": "Select",
+   "label": "Cancellation State",
+   "options": "\nPending Approval\nApproved\nRejected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancellation_reason",
+   "fieldtype": "Small Text",
+   "label": "Cancellation Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancellation_requested_by",
+   "fieldtype": "Link",
+   "label": "Cancellation Requested By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reopen_request_reason",
+   "fieldtype": "Small Text",
+   "label": "Reopen Request Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resolution_decision",
+   "fieldtype": "Select",
+   "label": "Resolution Decision",
+   "options": "\nApproved\nRejected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resolution_decision_reason",
+   "fieldtype": "Small Text",
+   "label": "Resolution Decision Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acknowledgement_queue",
+   "fieldtype": "Data",
+   "label": "Acknowledgement Queue",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "acknowledgement_applied",
+   "fieldtype": "Check",
+   "label": "Acknowledgement Applied",
+   "read_only": 1
   },
   {
    "fieldname": "subject",
@@ -571,16 +702,18 @@
    "read_only": 1
   },
   {
+   "description": "Entered by the desk user. The resolution SLA uses this deadline.",
    "fieldname": "resolution_due",
    "fieldtype": "Datetime",
    "label": "Resolution Due",
-   "read_only": 1,
    "search_index": 1
   },
   {
+   "description": "Filled when the ticket status leaves Open.",
    "fieldname": "first_response_datetime",
    "fieldtype": "Datetime",
-   "label": "First Response Datetime"
+   "label": "First Response Time",
+   "read_only": 1
   },
   {
    "fieldname": "resolution_datetime",
@@ -588,14 +721,37 @@
    "label": "Resolution Datetime"
   },
   {
+   "description": "Filled when the customer confirmation email is sent and the ticket is opened.",
    "fieldname": "acknowledged_at",
    "fieldtype": "Datetime",
-   "label": "Acknowledged At"
+   "label": "Open Time",
+   "read_only": 1
   },
   {
    "fieldname": "paused_sla_minutes",
    "fieldtype": "Int",
    "label": "Paused SLA Minutes",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sla_pause_started_at",
+   "fieldtype": "Datetime",
+   "label": "SLA Pause Started At",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "response_pause_minutes",
+   "fieldtype": "Int",
+   "label": "Response Pause Minutes",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "response_pause_frozen",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Response Pause Frozen",
    "read_only": 1
   },
   {
@@ -783,6 +939,44 @@
    "read": 1,
    "report": 1,
    "role": "IT Service Executive"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "ITSM Service Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "ITSM Administrator",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "ITSM Service Desk User",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "report": 1,
+   "role": "ITSM Technician",
+   "write": 1
   }
  ],
  "row_format": "Dynamic",

@@ -59,6 +59,7 @@
     "default_email_ticket_customer",
     "default_email_ticket_type",
     "default_email_ticket_priority",
+    "default_l1_assignment_group",
     "email_ticket_auto_reply_enabled",
     "meter_section",
     "enable_meter_billing",
@@ -563,6 +564,13 @@
       "fieldtype": "Select",
       "label": "Default Email Ticket Priority",
       "options": "Low\nMedium\nHigh\nCritical"
+    },
+    {
+      "fieldname": "default_l1_assignment_group",
+      "fieldtype": "Link",
+      "label": "Default L1 Assignment Group",
+      "options": "ITSM Assignment Group",
+      "description": "New tickets, and tickets reopened after a valid check, are queued to this group."
     },
     {
       "default": "1",

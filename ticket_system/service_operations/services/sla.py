@@ -39,9 +39,11 @@ class ServiceSLAEngine:
 	def calculate(self) -> dict[str, Any]:
 		reported = get_datetime(self.ticket.reported_datetime) if self.ticket.reported_datetime else now_datetime()
 		response_minutes, resolution_minutes = self._minutes()
+		pause = total_pause_minutes(self.ticket)
+		response_extra = response_pause_minutes(self.ticket)
 		return SLAResult(
-			response_due=add_to_date(reported, minutes=response_minutes),
-			resolution_due=add_to_date(reported, minutes=resolution_minutes),
+			response_due=add_to_date(reported, minutes=response_minutes + response_extra),
+			resolution_due=add_to_date(reported, minutes=resolution_minutes + pause),
 			response_minutes=response_minutes,
 			resolution_minutes=resolution_minutes,
 		).as_dict()
@@ -116,6 +118,74 @@ def _duration_to_minutes(value):
 	return value
 
 
+PAUSE_STATUSES = {"Pending", "Awaiting Customer", "Awaiting Parts"}
+
+
+def sync_sla_pause(ticket) -> None:
+	"""Open a pause in a waiting status, and add the minutes once when that wait ends."""
+	now = now_datetime()
+	if ticket.status in PAUSE_STATUSES:
+		if not ticket.sla_pause_started_at:
+			ticket.sla_pause_started_at = now
+		return
+	if not ticket.sla_pause_started_at:
+		return
+	start = get_datetime(ticket.sla_pause_started_at)
+	minutes = max(0, int((now - start).total_seconds() // 60))
+	ticket.paused_sla_minutes = int(ticket.paused_sla_minutes or 0) + minutes
+	ticket.sla_pause_started_at = None
+
+
+def open_pause_minutes(ticket, now=None) -> int:
+	if ticket.status not in PAUSE_STATUSES or not ticket.sla_pause_started_at:
+		return 0
+	now = get_datetime(now or now_datetime())
+	start = get_datetime(ticket.sla_pause_started_at)
+	return max(0, int((now - start).total_seconds() // 60))
+
+
+def total_pause_minutes(ticket, now=None) -> int:
+	return int(ticket.paused_sla_minutes or 0) + open_pause_minutes(ticket, now)
+
+
+def freeze_response_pause(ticket) -> None:
+	"""Keep the response clock's pause at the amount accumulated when the first response was stamped."""
+	if not ticket.first_response_datetime or ticket.response_pause_frozen:
+		return
+	previous = ticket.get_doc_before_save() if not ticket.is_new() else None
+	if previous and previous.get("first_response_datetime"):
+		ticket.response_pause_minutes = int(ticket.response_pause_minutes or 0)
+		ticket.response_pause_frozen = 1
+		return
+	ticket.response_pause_minutes = total_pause_minutes(ticket)
+	ticket.response_pause_frozen = 1
+
+
+def response_pause_minutes(ticket) -> int:
+	if ticket.first_response_datetime and ticket.response_pause_frozen:
+		return int(ticket.response_pause_minutes or 0)
+	return total_pause_minutes(ticket)
+
+
+def refresh_open_pause(doc, method=None):
+	"""A comment during a wait refreshes the running pause total on the next save."""
+	if frappe.flags.get("in_pause_refresh"):
+		return
+	if doc.reference_doctype != "Service Ticket" or not doc.reference_name:
+		return
+	if not frappe.db.exists("Service Ticket", doc.reference_name):
+		return
+	status = frappe.db.get_value("Service Ticket", doc.reference_name, "status")
+	if status not in PAUSE_STATUSES:
+		return
+	frappe.flags.in_pause_refresh = True
+	try:
+		ticket = frappe.get_doc("Service Ticket", doc.reference_name)
+		ticket.save(ignore_permissions=True)
+	finally:
+		frappe.flags.in_pause_refresh = False
+
+
 def update_ticket_sla_status(ticket):
 	now = now_datetime()
 	first_response = get_datetime(ticket.first_response_datetime) if ticket.first_response_datetime else None
@@ -133,7 +203,10 @@ def update_ticket_sla_status(ticket):
 
 	if resolution and resolution_due:
 		ticket.resolution_sla_status = "Met" if resolution <= resolution_due else "Breached"
-		ticket.actual_resolution_minutes = _elapsed_minutes(ticket.reported_datetime, resolution)
+		ticket.actual_resolution_minutes = max(
+			0,
+			_elapsed_minutes(ticket.reported_datetime, resolution) - int(ticket.paused_sla_minutes or 0),
+		)
 	elif resolution_due and now > resolution_due:
 		ticket.resolution_sla_status = "Breached"
 	elif resolution_due:

@@ -12,10 +12,22 @@ SUBJECT_PREFIX = re.compile(r"(^\s*(fw|fwd|wg)[^:]*:|\s*(re|aw)[^:]*:\s*)*", re.
 REPLY_SUBJECT = re.compile(r"^\s*(re|aw)(\[\d+\])?\s*:", re.IGNORECASE)
 EMAIL_ADDRESS = re.compile(r"[\w.+-]+@[\w.-]+\.\w+")
 HTML_TAG = re.compile(r"<\w+[^>]*>")
-AUTOMATED_SENDERS = {"mailer-daemon", "postmaster", "bounce", "noreply", "no-reply", "donotreply", "do-not-reply"}
+AUTOMATED_LOCAL = re.compile(
+	r"no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|\bbounce\b",
+	re.IGNORECASE,
+)
+AUTOMATED_DOMAINS = (
+	"accountprotection.microsoft.com",
+	"microsoftrewards.com",
+	"email.hpsmart.com",
+	"mail.cursor.com",
+	"hostinger.com",
+)
+AUTOMATED_LOCALS = {"maccount", "newsletter", "notification", "notifications"}
 BOUNCE_SUBJECT = re.compile(
 	r"returned mail|undelivered|delivery status notification|mail delivery|delivery failure|"
-	r"delivery has failed|auto[- ]?reply|out of office|automatic reply",
+	r"delivery has failed|auto[- ]?reply|out of office|automatic reply|"
+	r"sending limit|verify your email",
 	re.IGNORECASE,
 )
 
@@ -60,9 +72,13 @@ def _create_ticket_from_support_mail(doc):
 
 
 def _is_automated_mail(doc, sender):
-	"""Bounces, delivery reports, and auto-replies must never open tickets or get replies."""
+	"""Bounces, newsletters, and mailbox notices must never open tickets or get replies."""
 	local, _, domain = sender.partition("@")
-	if local in AUTOMATED_SENDERS or domain.startswith("bounce."):
+	local = local.lower()
+	domain = domain.lower()
+	if domain.startswith("bounce.") or local in AUTOMATED_LOCALS or AUTOMATED_LOCAL.search(local):
+		return True
+	if any(domain == suffix or domain.endswith("." + suffix) for suffix in AUTOMATED_DOMAINS):
 		return True
 	return bool(BOUNCE_SUBJECT.search(str(doc.get("subject") or "")))
 

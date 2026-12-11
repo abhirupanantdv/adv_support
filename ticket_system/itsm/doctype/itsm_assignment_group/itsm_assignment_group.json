@@ -9,6 +9,8 @@
   "group_name",
   "manager",
   "service",
+  "support_level",
+  "escalate_to",
   "active",
   "members"
  ],
@@ -32,6 +34,18 @@
    "fieldtype": "Link",
    "label": "Service",
    "options": "ITSM Service"
+  },
+  {
+   "fieldname": "support_level",
+   "fieldtype": "Select",
+   "label": "Support Level",
+   "options": "\nL1\nL2\nL3\nL4\nL5"
+  },
+  {
+   "fieldname": "escalate_to",
+   "fieldtype": "Link",
+   "label": "Escalate To",
+   "options": "ITSM Assignment Group"
   },
   {
    "default": "1",

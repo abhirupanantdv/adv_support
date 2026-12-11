@@ -11,6 +11,7 @@ import PageTransition from "@/components/PageTransition";
 import TicketDetail from "@/components/TicketDetail";
 import TicketList from "@/components/TicketList";
 import TicketPass from "@/components/TicketPass";
+import ResolutionDecision from "@/components/ResolutionDecision";
 import TicketsProvider from "@/components/TicketsProvider";
 import { safeReturnPath } from "@/lib/auth";
 
@@ -98,6 +99,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/pass/:token" element={<TicketPass />} />
+      <Route path="/resolution/:token" element={<ResolutionDecision />} />
       <Route path="/login" element={<LoginRoute />} />
       <Route path="/*" element={<RequireAuth />} />
     </Routes>

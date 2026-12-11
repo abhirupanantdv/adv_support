@@ -193,23 +193,22 @@ async function loginWithCredentials(url, { usr, pwd, otp, tmpId }) {
     body: params,
   });
   const payload = await response.json().catch(() => ({}));
-  if (payload.verification && payload.message !== "Logged In") {
+  if (payload.verification && !signedIn(payload.message)) {
     return {
       status: "otp",
       prompt: payload.verification.prompt || payload.verification.method || "Enter the verification code",
       tmpId: payload.tmp_id || "",
     };
   }
-  if (!response.ok || payload.message !== "Logged In") {
-    const message = typeof payload.message === "string" && payload.message !== "Logged In" ? payload.message : erpMessage(payload);
+  if (!response.ok || !signedIn(payload.message)) {
+    const message = typeof payload.message === "string" && !signedIn(payload.message) ? payload.message : erpMessage(payload);
     throw httpError(response.status || 401, message || "Those credentials were not accepted.");
   }
   const jar = new Map();
   rememberCookies(jar, setCookiesFrom(response));
   if (!jar.get("sid")?.value) throw httpError(401, "Login did not return a session.");
   const session = { jar };
-  const logged = await loggedUser(url, { Cookie: cookieHeader(session.jar) });
-  const user = logged || cookieText(jar.get("user_id")?.value) || usr;
+  const user = cookieText(jar.get("user_id")?.value) || usr;
   const fullName = cookieText(jar.get("full_name")?.value) || payload.full_name || user;
   return { status: "ok", session, user, fullName };
 }
@@ -239,6 +238,10 @@ async function loggedUserForEnv(env) {
   }
   if (!env.token) return "";
   return loggedUser(env.url, { Authorization: `token ${env.token}` });
+}
+
+function signedIn(message) {
+  return message === "Logged In" || message === "No App";
 }
 
 function cookieText(value) {
@@ -530,6 +533,49 @@ async function route(env, req, res, requestUrl) {
     });
     send(res, 200, body.message ?? body);
     return;
+  }
+  const resolution = pathname.match(/^\/api\/erp\/tickets\/([^/]+)\/resolution$/);
+  if (req.method === "POST" && resolution) {
+    const name = decodeURIComponent(resolution[1]);
+    const input = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+    const body = await erp(env, "/api/method/ticket_system.api.portal_resolution_decision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: name, decision: input.decision || "", reason: input.reason || "" }),
+    });
+    send(res, 200, body.message ?? body);
+    return;
+  }
+  const cancellation = pathname.match(/^\/api\/erp\/tickets\/([^/]+)\/cancel$/);
+  if (req.method === "POST" && cancellation) {
+    const name = decodeURIComponent(cancellation[1]);
+    const input = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+    const body = await erp(env, "/api/method/ticket_system.api.portal_request_cancellation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: name, reason: input.reason || "" }),
+    });
+    send(res, 200, body.message ?? body);
+    return;
+  }
+  const resolutionLink = pathname.match(/^\/api\/erp\/resolution\/([^/]+)$/);
+  if (resolutionLink) {
+    const token = decodeURIComponent(resolutionLink[1]);
+    if (req.method === "GET") {
+      const body = await erp(env, `/api/method/ticket_system.api.resolution_link?token=${encodeURIComponent(token)}`);
+      send(res, 200, body.message ?? body);
+      return;
+    }
+    if (req.method === "POST") {
+      const input = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const body = await erp(env, "/api/method/ticket_system.api.submit_resolution_decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, decision: input.decision || "", reason: input.reason || "" }),
+      });
+      send(res, 200, body.message ?? body);
+      return;
+    }
   }
   const uploaded = pathname.match(/^\/api\/erp\/tickets\/([^/]+)\/files$/);
   if (req.method === "POST" && uploaded) {
@@ -1012,6 +1058,9 @@ function mapTicket(doc, files = [], subLabels = new Map(), comments = [], portal
     priority: doc.priority || "",
     status: doc.status || "",
     erpStatus: doc.status || "",
+    resolutionDecision: doc.resolution_decision || "",
+    cancellationState: doc.cancellation_state || "",
+    informationStatus: doc.information_status || "",
     description,
     createdAt,
     updatedAt,

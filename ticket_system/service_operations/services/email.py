@@ -84,8 +84,8 @@ def append_email_reply_to_ticket(reply_ticket, target_ticket: str) -> None:
 	target.add_comment("Comment", f"<p><b>Email reply received from {source}</b></p>{message}")
 
 	if target.status == "Resolved":
-		target.status = "Work In Progress"
-		target.add_comment("Comment", "Ticket reopened because the customer replied to the email thread.")
+		target.request_reopen(message or "Customer replied on the email thread.", ignore_permissions=True)
+		return
 
 	target.save(ignore_permissions=True)
 

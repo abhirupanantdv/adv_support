@@ -56,7 +56,11 @@ def after_migrate():
 
     ensure_customer_ticket_read()
     ensure_customers_for_customer_role()
+    from ticket_system.service_operations.services.desk_mail import publish_customer_notices
+
+    publish_customer_notices()
     ensure_status_mail_to_sender()
+    disable_created_ticket_notification()
     backfill_ticket_user_type()
 
 
@@ -73,6 +77,17 @@ def ensure_status_mail_to_sender():
         return
     notification.append("recipients", {"receiver_by_document_field": "contact_email"})
     notification.save(ignore_permissions=True)
+    frappe.db.commit()
+
+
+def disable_created_ticket_notification():
+    """The app queues the created email itself so acknowledgement can follow the Sent row."""
+    name = "Service Ticket Email Acknowledgement"
+    if not frappe.db.exists("Notification", name):
+        return
+    if not frappe.db.get_value("Notification", name, "enabled"):
+        return
+    frappe.db.set_value("Notification", name, "enabled", 0, update_modified=False)
     frappe.db.commit()
 
 

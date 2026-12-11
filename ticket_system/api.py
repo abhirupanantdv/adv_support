@@ -8,7 +8,7 @@ from frappe.query_builder import Criterion
 from frappe.query_builder.functions import Lower
 from frappe.utils.file_manager import save_file
 
-from ticket_system.status_pass import make_status_pass, read_status_pass
+from ticket_system.status_pass import make_status_pass, read_resolution_pass, read_status_pass
 
 DOCTYPES_PATH = Path(__file__).resolve().parent.parent / "config" / "doctypes.json"
 DOCTYPE_KEYS = ("ticket", "customer", "site", "contact", "equipment", "file")
@@ -35,6 +35,10 @@ TICKET_FIELDS = [
     "reported_by",
     "managed_by_self",
     "project",
+    "resolution_decision",
+    "cancellation_state",
+    "information_status",
+    "resolution",
 ]
 
 PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"]
@@ -670,10 +674,83 @@ def reply_ticket():
     ).insert(ignore_permissions=True)
 
     doc = frappe.get_doc(ticket_doctype, ticket)
+    if doc.status == "Resolved":
+        doc.request_reopen(text or "Customer replied on the portal.", ignore_permissions=True)
+        doc.reload()
     labels = _sub_category_labels([doc.get("sub_category")])
     files = _files_for([doc.name])
     comments = _comments_for([doc.name])
     return {"ticket": _mapped_tickets([doc.as_dict()], files, labels, comments)[0]}
+
+
+@frappe.whitelist(methods=["POST"])
+def portal_resolution_decision():
+    data = _request_data()
+    doc = _portal_ticket(data.get("ticket"))
+    doc.flags.portal_gate = True
+    doc.decide_resolution(data.get("decision"), data.get("reason"))
+    doc.reload()
+    return {"ticket": _one_ticket(doc)}
+
+
+@frappe.whitelist(methods=["POST"])
+def portal_request_cancellation():
+    data = _request_data()
+    doc = _portal_ticket(data.get("ticket"))
+    doc.flags.portal_gate = True
+    doc.request_cancellation(data.get("reason"))
+    doc.reload()
+    return {"ticket": _one_ticket(doc)}
+
+
+@frappe.whitelist(allow_guest=True)
+def resolution_link(token=None):
+    name = read_resolution_pass(token or (_request_data().get("token")))
+    if not name or not frappe.db.exists("Service Ticket", name):
+        return {"ticket": None}
+    row = frappe.db.get_value(
+        "Service Ticket",
+        name,
+        ["name", "subject", "status", "resolution", "resolution_decision"],
+        as_dict=True,
+    )
+    return {
+        "ticket": {
+            "id": row.name,
+            "subject": row.subject or "",
+            "status": row.status or "",
+            "resolution": _plain(row.resolution),
+            "resolutionDecision": row.resolution_decision or "",
+        }
+    }
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def submit_resolution_decision():
+    data = _request_data()
+    name = read_resolution_pass(data.get("token"))
+    if not name:
+        frappe.throw(_("This link is not valid."))
+    doc = frappe.get_doc("Service Ticket", name)
+    doc.flags.portal_gate = True
+    doc.decide_resolution(data.get("decision"), data.get("reason"))
+    return {"status": doc.status, "resolutionDecision": doc.resolution_decision}
+
+
+def _portal_ticket(name):
+    name = str(name or "").strip()
+    if not TICKET_NAME.match(name) or not frappe.db.exists("Service Ticket", name):
+        frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
+    if not _can_use_ticket(name):
+        frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
+    return frappe.get_doc("Service Ticket", name)
+
+
+def _one_ticket(doc):
+    labels = _sub_category_labels([doc.get("sub_category")])
+    files = _files_for([doc.name])
+    comments = _comments_for([doc.name])
+    return _mapped_tickets([doc.as_dict()], files, labels, comments)[0]
 
 
 @frappe.whitelist()
@@ -1130,6 +1207,9 @@ def _map_ticket(doc, files, sub_labels=None, comments=None, contact_labels=None,
         "priority": doc.get("priority") or "",
         "status": doc.get("status") or "",
         "erpStatus": doc.get("status") or "",
+        "resolutionDecision": doc.get("resolution_decision") or "",
+        "cancellationState": doc.get("cancellation_state") or "",
+        "informationStatus": doc.get("information_status") or "",
         "description": description,
         "createdAt": created,
         "updatedAt": updated,

@@ -25,15 +25,30 @@ TECHNICIAN_ROLES = {
 
 
 def ensure_customer_ticket_read():
-	"""Let a Customer website user open a ticket. The portal filter decides which ones."""
+	"""Let a Customer website user open and create a ticket. The portal filter decides which ones."""
 	if not frappe.db.exists("DocType", "Service Ticket") or not frappe.db.exists("Role", "Customer"):
 		return
-	if frappe.db.exists("Custom DocPerm", {"parent": "Service Ticket", "role": "Customer", "permlevel": 0}):
-		return
-	from frappe.permissions import add_permission
+	from frappe.permissions import add_permission, update_permission_property
 
-	add_permission("Service Ticket", "Customer", 0, "read")
-	frappe.clear_cache(doctype="Service Ticket")
+	filters = {"parent": "Service Ticket", "role": "Customer", "permlevel": 0, "if_owner": 0}
+	if not frappe.db.exists("Custom DocPerm", filters):
+		add_permission("Service Ticket", "Customer", 0, "read")
+
+	current = frappe.db.get_value("Custom DocPerm", filters, ["read", "create"], as_dict=True)
+	if not current:
+		return
+	changed = False
+	if not current.read:
+		update_permission_property("Service Ticket", "Customer", 0, "read", 1, validate=False)
+		changed = True
+	if not current.create:
+		update_permission_property("Service Ticket", "Customer", 0, "create", 1, validate=False)
+		changed = True
+	if changed:
+		from frappe.core.doctype.doctype.doctype import validate_permissions_for_doctype
+
+		validate_permissions_for_doctype("Service Ticket")
+		frappe.clear_cache(doctype="Service Ticket")
 
 
 def service_ticket_has_permission(doc, ptype="read", user=None, debug=False):

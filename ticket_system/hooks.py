@@ -244,10 +244,16 @@ doc_events = {
         "validate": "ticket_system.priority.normalize_doc_priority",
     },
     "Comment": {
-        "after_insert": "ticket_system.ticket_reply.email_customer_reply",
+        "after_insert": [
+            "ticket_system.ticket_reply.email_customer_reply",
+            "ticket_system.service_operations.services.sla.refresh_open_pause",
+        ],
     },
     "Communication": {
         "after_insert": "ticket_system.inbound_email.create_ticket_from_support_mail",
+    },
+    "Email Queue": {
+        "on_update": "ticket_system.service_operations.services.acknowledgement.on_email_queue_update",
     },
     "Delivery Note": {
         "on_submit": "ticket_system.equipment_management.doctype.customer_equipment.customer_equipment.create_from_delivery_note",
@@ -270,6 +276,11 @@ doc_events = {
 }
 
 scheduler_events = {
+    "cron": {
+        "* * * * *": [
+            "ticket_system.service_operations.services.acknowledgement.apply_pending_acknowledgements",
+        ],
+    },
     "hourly": [
         "ticket_system.service_operations.services.notifications.evaluate_active_ticket_slas",
         "ticket_system.itsm.services.scheduler.evaluate_open_incidents",
@@ -283,6 +294,10 @@ scheduler_events = {
     "monthly": [
         "ticket_system.rental_management.services.scheduler.prepare_monthly_billing_candidates",
     ],
+}
+
+override_doctype_class = {
+    "Email Queue": "ticket_system.service_operations.services.acknowledgement.ServiceEmailQueue",
 }
 
 override_doctype_dashboards = {
