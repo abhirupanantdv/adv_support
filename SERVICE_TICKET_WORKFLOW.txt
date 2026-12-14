@@ -55,17 +55,18 @@ Reopen Requested, on the same ticket.
 9.5 How the ticket is closed
 --------------------------------------------------------------------------------
 
-Button: Close Ticket
-Method: ServiceTicket.close_ticket
+The customer closes the ticket by accepting the resolution. There is no
+separate close step on the desk.
 
-Refused unless:
+Method: ServiceTicket.decide_resolution with Approved
 
-  - status is already Resolved
-  - the customer has approved the resolution
-  - resolution is filled
-  - no Service Job on this ticket is still open
-
-Setting the status to Closed by hand has the same requirements.
+That save sets Closed when the status is already Resolved and no Service
+Job on this ticket is still open. An empty resolution note does not block
+the customer's Close. If a Service Job is still open, the acceptance is
+not saved and the ticket stays Resolved. Setting the status to Closed by
+hand is refused unless the
+customer has already approved the resolution. The desk form has no Close
+Ticket button.
 
 --------------------------------------------------------------------------------
 9.6 Reopen
@@ -77,8 +78,9 @@ Resolved ticket sets Reopen Requested. The ticket number does not change.
 Closed is not reopened.
 
 Mark Valid (group manager, Service Manager, ITSM Service Manager, or
-System Manager) sets Work In Progress, assigns the default L1 group, clears
-the assigned user, and emails that group.
+System Manager) sets Work In Progress, assigns the default L1 group and
+that group's manager, and emails that group. The group that had the ticket
+is released.
 
 Not Valid returns the ticket to Resolved.
 
@@ -102,8 +104,9 @@ On insert, when contact email is set and this is not a reply carrier, the
 first customer letter says the ticket has been received and shows the status
 Received. The fixture acknowledgement notice stays disabled.
 
-When that received Email Queue row becomes Sent and the ticket is still New
-or Open, the customer is sent the opened letter. Its status is Opened.
+When that received Email Queue row becomes Sent and the ticket is still New,
+Open, or already Assigned, the customer is sent the opened letter. Its
+status is Opened.
 
 When the received row becomes Sent and the ticket is still New:
 
@@ -130,18 +133,40 @@ IT Service Settings holds the default L1 group. A new ticket with no group
 uses the Service Request Type default when that applies, otherwise the L1
 group. That group is emailed once.
 
-Escalate requires a reason. The group does not change until a manager
-approves. Approve moves assignment group to Escalate To, clears the assigned
-user, and emails the next group. Reject leaves the group in place.
+The person who has the ticket escalates it. Two details are required: the
+work done on the ticket, and the findings for the next help desk. Each
+escalation adds one handover row on that ticket, naming the user, the help
+desk they are leaving, the work, the findings, and the desk they hand it
+to. Earlier rows stay. Those rows and the escalation fields are staff-only.
+They are not written on the customer timeline, not included in customer
+letters, and a Customer role cannot read them. The next desk receives both
+texts in its internal notice.
+
+The ticket moves immediately: assignment group becomes only Escalate To,
+and that desk's manager holds it. New or Open becomes Assigned. A later
+status stays. The next desk is emailed, its members may accept the ticket,
+and only that desk's manager may assign it to a member while the manager
+still holds it. Once a person accepts it, no other person can take it,
+including the desk manager. The previous desk is released. Someone who
+does not have the ticket cannot escalate it.
+
+An escalation that is already waiting can still be approved or rejected by
+the current desk manager. Reject leaves the group in place. A new
+escalation from the holder does not wait.
 
 --------------------------------------------------------------------------------
 9.10 Resolution approval
 --------------------------------------------------------------------------------
 
-When the ticket becomes Resolved, the customer is emailed a signed link to
-approve or reject. The portal shows the same actions. Close is refused
-until the decision is Approved. Reject requires a message and opens Reopen
-Requested on this same ticket.
+When the ticket becomes Resolved, the customer email names two actions:
+Close the ticket and Reopen the ticket. Both open the signed resolution
+page. On that page, closing accepts the resolution and closes the ticket.
+Reopening requires a message and opens Reopen Requested on this same ticket.
+
+A portal user selects the same two choices in the chat, above the reply
+field, and on the ticket page. Close submits the approval. Reopen asks for
+a reason in the chat, then sends the ticket back. A ticket that is not
+accepted cannot be closed.
 
 --------------------------------------------------------------------------------
 9.11 Missing customer details
@@ -151,6 +176,29 @@ If customer or contact email is still empty after lookup, information status
 is Missing. Work In Progress and Resolved are refused until a decision is
 saved: Await customer (status Awaiting Customer) or Escalate (the escalation
 approval, with a reason).
+
+--------------------------------------------------------------------------------
+9.12 Help desk queue
+--------------------------------------------------------------------------------
+
+A new ticket is placed on the existing L1 help desk. That is the service
+request type's assignment group when one is set, otherwise the default L1
+group in IT Service Settings. The desk manager accepts it on that placement:
+Assigned To is the group's manager, and New or Open becomes Assigned. The
+same acceptance runs when escalation moves the ticket to the next group or
+a valid reopen returns it to L1, unless the status has already moved past
+Open. An empty first response time is stamped on that acceptance.
+
+A member of the current group may accept the ticket while Assigned To is
+the group manager and nobody has accepted it yet. Accepting sets Assigned
+To and Accepted By to that member and emails the help desk. The status
+stays Assigned. After that, no other person can take the ticket, including
+the desk manager. A member cannot assign it to another member.
+
+Only the desk manager may assign the ticket to a member, and only while
+the manager still holds it. A group member does not get that action, even
+with a manager role. That assignment is not an accept, so the manager can
+still reassign until someone accepts.
 
 
 ================================================================================

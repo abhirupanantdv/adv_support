@@ -62,7 +62,7 @@ export default function ResolutionDecision() {
         {phase === "done" ? (
           <p className="text-sm">
             {ticket?.resolutionDecision === "Approved"
-              ? `${ticket.id} is approved and can be closed.`
+              ? `${ticket.id} is closed.`
               : `${ticket?.id || "This ticket"} is back with the service desk on the same ticket number.`}
           </p>
         ) : null}

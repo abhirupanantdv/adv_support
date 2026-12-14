@@ -882,16 +882,21 @@ def _ticket_categories():
 
 def _ticket_projects():
     customer = _portal_customer()
-    if not customer or not frappe.db.exists("DocType", "Project"):
+    user = frappe.session.user
+    if not customer or not user or user == "Guest" or not frappe.db.exists("DocType", "Project"):
         return []
     rows = frappe.db.sql(
-        """select name, project_name
-        from `tabProject`
-        where ifnull(status, 'Open') not in ('Completed', 'Cancelled')
-            and (ifnull(customer, '') = '' or customer = %s)
-        order by project_name asc
+        """select p.name, p.project_name
+        from `tabProject` p
+        inner join `tabProject User` pu
+            on pu.parent = p.name
+            and pu.parenttype = 'Project'
+            and pu.user = %s
+        where ifnull(p.status, 'Open') not in ('Completed', 'Cancelled')
+            and (ifnull(p.customer, '') = '' or p.customer = %s)
+        order by p.project_name asc
         limit 200""",
-        customer,
+        (user, customer),
         as_dict=True,
     )
     return [{"name": row.name, "label": row.project_name or row.name} for row in rows]
@@ -906,6 +911,11 @@ def _assign_project(payload, meta, value, customer):
     owner = str(frappe.db.get_value("Project", text, "customer") or "").strip()
     if owner and owner != customer:
         frappe.throw(_("Choose a project for your account."))
+    if not frappe.db.exists(
+        "Project User",
+        {"parent": text, "parenttype": "Project", "user": frappe.session.user},
+    ):
+        frappe.throw(_("Choose a project you belong to."))
     payload["project"] = text
 
 

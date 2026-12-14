@@ -140,7 +140,7 @@ def apply_acknowledgement(ticket_name, sent_at):
 	sent_at = get_datetime(sent_at)
 	if not ticket.acknowledged_at:
 		ticket.acknowledged_at = sent_at
-	announce = ticket.status in {"New", "Open"}
+	announce = ticket.status in {"New", "Open", "Assigned"}
 	if ticket.status == "New":
 		ticket.status = "Open"
 	ticket.acknowledgement_applied = 1

@@ -19,6 +19,7 @@ from ticket_system.service_operations.services.acknowledgement import (
 	send_resolution_request,
 )
 from ticket_system.service_operations.services.sla import (
+	PAUSE_STATUSES,
 	ServiceSLAEngine,
 	freeze_response_pause,
 	sync_sla_pause,
@@ -28,8 +29,13 @@ from ticket_system.service_operations.services.workflow import (
 	assign_initial_group,
 	assign_l1_queue,
 	can_manage_ticket,
+	email_acceptance,
 	email_group,
+	group_manager,
+	guard_assignment,
+	locked_assignment,
 	notify_managers,
+	place_on_group_manager,
 	require_manager,
 )
 
@@ -38,17 +44,16 @@ VALID_TRANSITIONS = {
 	None: {"New", "Open"},
 	"": {"New", "Open"},
 	"New": {"Open", "Assigned", "Pending", "Awaiting Customer", "Cancelled", "New"},
-	"Open": {"Assigned", "In Progress", "Remote Support", "Onsite Required", "Pending", "Awaiting Customer", "Cancelled", "Open"},
-	"Acknowledged": {"Open", "Assigned", "In Progress", "Remote Support", "Onsite Required", "Pending", "Awaiting Customer", "Cancelled", "Acknowledged"},
-	"Assigned": {"Remote Support", "Scheduled", "In Progress", "Work In Progress", "Pending", "Awaiting Customer", "Cancelled", "Assigned"},
+	"Open": {"Assigned", "Remote Support", "Onsite Required", "Pending", "Awaiting Customer", "Cancelled", "Open"},
+	"Acknowledged": {"Open", "Assigned", "Remote Support", "Onsite Required", "Pending", "Awaiting Customer", "Cancelled", "Acknowledged"},
+	"Assigned": {"Remote Support", "Scheduled", "Work In Progress", "Pending", "Awaiting Customer", "Cancelled", "Assigned"},
 	"Remote Support": {"Remote Resolved", "Onsite Required", "Awaiting Customer", "Cancelled", "Remote Support"},
 	"Remote Resolved": {"Resolved", "Onsite Required", "Remote Resolved"},
 	"Onsite Required": {"Scheduled", "Assigned", "Cancelled", "Onsite Required"},
-	"Scheduled": {"In Progress", "Work In Progress", "Awaiting Parts", "Awaiting Customer", "Resolved", "Cancelled", "Scheduled"},
-	"In Progress": {"Pending", "Awaiting Customer", "Awaiting Parts", "Resolved", "Cancelled", "In Progress"},
-	"Pending": {"Assigned", "In Progress", "Work In Progress", "Resolved", "Cancelled", "Pending"},
-	"Awaiting Customer": {"Assigned", "Remote Support", "Work In Progress", "Resolved", "Cancelled", "Awaiting Customer"},
-	"Awaiting Parts": {"Scheduled", "Work In Progress", "Resolved", "Cancelled", "Awaiting Parts"},
+	"Scheduled": {"Work In Progress", "Awaiting Parts", "Awaiting Customer", "Resolved", "Cancelled", "Scheduled"},
+	"Pending": {"Assigned", "Work In Progress", "Awaiting Customer", "Awaiting Parts", "Resolved", "Cancelled", "Pending"},
+	"Awaiting Customer": {"Assigned", "Remote Support", "Work In Progress", "Pending", "Awaiting Parts", "Resolved", "Cancelled", "Awaiting Customer"},
+	"Awaiting Parts": {"Scheduled", "Work In Progress", "Pending", "Awaiting Customer", "Resolved", "Cancelled", "Awaiting Parts"},
 	"Work In Progress": {"Awaiting Customer", "Awaiting Parts", "Resolved", "Cancelled", "Work In Progress"},
 	"Resolved": {"Closed", "Reopen Requested", "Resolved"},
 	"Reopen Requested": {"Work In Progress", "Resolved", "Cancelled", "Reopen Requested"},
@@ -95,6 +100,15 @@ class ServiceTicket(Document):
 		previous = self.get_doc_before_save()
 		if not previous or previous.status == self.status:
 			return
+		if self.status in PAUSE_STATUSES:
+			reason = str(self.hold_reason or "").strip()
+			if reason:
+				# This note is part of the hold save. Skip the comment hook that would save the ticket again.
+				frappe.flags.in_pause_refresh = True
+				try:
+					self.add_comment("Comment", f"Hold ({self.status}): {reason}")
+				finally:
+					frappe.flags.in_pause_refresh = False
 		if self.status == "Resolved" and self.resolution_decision != "Approved":
 			send_resolution_request(self)
 		if previous.status == "Reopen Requested" and self.status == "Work In Progress":
@@ -107,9 +121,11 @@ class ServiceTicket(Document):
 		self._apply_request_type_defaults()
 		assign_initial_group(self)
 		self._sync_information_status()
+		self._guard_reopen_to_work()
+		guard_assignment(self)
+		self._keep_handover_history()
 		self._validate_status_transition()
 		self._reject_ungated_cancel()
-		self._guard_reopen_to_work()
 		self._validate_close()
 		sync_sla_pause(self)
 		self._guard_acknowledged_at()
@@ -120,6 +136,7 @@ class ServiceTicket(Document):
 			self.evaluate_coverage(add_comment=False)
 		self.calculate_sla()
 		update_ticket_sla_status(self)
+		self._require_hold_reason()
 
 	def _validate_customer(self):
 		if not self.customer and self._looks_like_email_ticket():
@@ -206,6 +223,19 @@ class ServiceTicket(Document):
 				"Customer or contact email is missing. Choose Await customer or Escalate before continuing."
 			)
 
+	def _require_hold_reason(self):
+		"""Each entry into a pause status needs a written reason, kept on the timeline."""
+		if self.status not in PAUSE_STATUSES:
+			return
+		old = self.get_doc_before_save()
+		old_status = old.status if old else None
+		if old_status == self.status:
+			return
+		reason = str(self.hold_reason or "").strip()
+		if not reason:
+			frappe.throw("Add the reason this ticket is on hold.")
+		self.hold_reason = reason
+
 	def _validate_status_transition(self):
 		if self.is_new():
 			return
@@ -241,10 +271,7 @@ class ServiceTicket(Document):
 			return
 		if self.resolution_decision != "Approved":
 			frappe.throw("The customer must approve the resolution before the ticket can be closed.")
-		if not self.resolution:
-			frappe.throw("Resolution is required before closing a ticket.")
-		if self.name and frappe.db.exists("Service Job", {"service_ticket": self.name, "status": ["not in", ["Completed", "Cancelled"]]}):
-			frappe.throw("Cannot close ticket while open Service Jobs exist.")
+		self._assert_ready_to_close()
 
 	def evaluate_coverage(self, add_comment=True):
 		old = self._coverage_snapshot()
@@ -309,6 +336,12 @@ class ServiceTicket(Document):
 		self.save()
 		return job.name
 
+	def _assert_ready_to_close(self):
+		if self.name and frappe.db.exists(
+			"Service Job", {"service_ticket": self.name, "status": ["not in", ["Completed", "Cancelled"]]}
+		):
+			frappe.throw("Cannot close ticket while open Service Jobs exist.")
+
 	@frappe.whitelist()
 	def close_ticket(self):
 		if self.status != "Resolved":
@@ -317,23 +350,45 @@ class ServiceTicket(Document):
 			frappe.throw("The customer must approve the resolution before the ticket can be closed.")
 		if not self.resolution:
 			frappe.throw("Resolution is required before closing a ticket.")
-		open_jobs = frappe.db.count("Service Job", {"service_ticket": self.name, "status": ["not in", ["Completed", "Cancelled"]]})
-		if open_jobs:
-			frappe.throw("Cannot close ticket while open Service Jobs exist.")
+		self._assert_ready_to_close()
 		self.closed_datetime = now_datetime()
 		self.closed_by = frappe.session.user
 		self.status = "Closed"
 		self.add_comment("Comment", "Ticket Closed")
-		self.save()
+		self.save(ignore_permissions=bool(self.flags.get("portal_gate")))
 		return self.name
 
 	@frappe.whitelist()
-	def request_escalation(self, reason=None):
-		reason = str(reason or "").strip()
-		if not reason:
-			frappe.throw("Add the reason this ticket is being escalated.")
-		if self.escalation_state == "Pending Approval":
-			frappe.throw("An escalation is already waiting for manager approval.")
+	def accept_ticket(self):
+		if self.status in {"Closed", "Cancelled"}:
+			frappe.throw("This ticket can no longer be accepted.")
+		db_assigned, db_accepted = locked_assignment(self)
+		manager = group_manager(self.assignment_group)
+		if db_accepted or (db_assigned and db_assigned != manager):
+			frappe.throw(
+				"This ticket has been accepted and cannot be taken by someone else.",
+				frappe.PermissionError,
+			)
+		self.assigned_to = frappe.session.user
+		self.accepted_by = frappe.session.user
+		self.flags.accepting_ticket = True
+		self.save()
+		email_acceptance(self)
+		return self.name
+
+	@frappe.whitelist()
+	def assign_to_member(self, user=None):
+		manager = group_manager(self.assignment_group)
+		if not manager or manager != frappe.session.user:
+			frappe.throw("Only the desk manager can assign this ticket to a member.", frappe.PermissionError)
+		user = str(user or "").strip()
+		if not user:
+			frappe.throw("Choose a member of this help desk.")
+		self.assigned_to = user
+		self.save()
+		return self.name
+
+	def _next_escalation_group(self):
 		if self.status in {"Closed", "Cancelled"}:
 			frappe.throw("This ticket can no longer be escalated.")
 		if not self.assignment_group:
@@ -341,35 +396,116 @@ class ServiceTicket(Document):
 		next_group = frappe.db.get_value("ITSM Assignment Group", self.assignment_group, "escalate_to")
 		if not next_group:
 			frappe.throw("No upper group is configured for this assignment group.")
-		self.escalation_reason = reason
-		self.escalation_state = "Pending Approval"
-		self.escalation_requested_by = frappe.session.user
-		self.escalation_requested_at = now_datetime()
-		self.details_decision = self.details_decision or ("Escalate" if self.information_status == "Missing" else self.details_decision)
-		self.add_comment("Comment", f"Escalation requested: {reason}")
+		if next_group == self.assignment_group:
+			frappe.throw("The next group must be a different assignment group.")
+		return next_group
+
+	def _keep_handover_history(self):
+		"""Handover rows are written only while escalating. A later save cannot change them."""
+		pending = self.flags.get("pending_handover")
+		if pending:
+			self._load_saved_handovers()
+			self.append(
+				"desk_handovers",
+				{
+					"user": frappe.session.user,
+					"help_desk": pending.leaving,
+					"work_done": pending.work_done,
+					"findings": pending.findings,
+					"handed_to": pending.next_group,
+					"recorded_at": now_datetime(),
+				},
+			)
+			stored_level = 0
+			if self.name:
+				stored_level = int(frappe.db.get_value("Service Ticket", self.name, "escalation_level") or 0)
+			level = stored_level + 1
+			self.escalation_reason = pending.findings
+			self.escalation_requested_by = frappe.session.user
+			self.escalation_requested_at = now_datetime()
+			self.escalation_state = "Approved"
+			self.escalation_level = level
+			self.escalated_at = now_datetime()
+			return
+		if self.is_new():
+			return
+		previous = self.get_doc_before_save()
+		rows = list(previous.get("desk_handovers") or []) if previous else []
+		self.set("desk_handovers", [])
+		for row in rows:
+			self.append(
+				"desk_handovers",
+				{
+					"name": row.name,
+					"user": row.user,
+					"help_desk": row.help_desk,
+					"work_done": row.work_done,
+					"findings": row.findings,
+					"handed_to": row.handed_to,
+					"recorded_at": row.recorded_at,
+				},
+			)
+		for fieldname in (
+			"escalation_state",
+			"escalation_reason",
+			"escalation_requested_by",
+			"escalation_requested_at",
+			"escalation_level",
+			"escalated_at",
+		):
+			self.set(fieldname, previous.get(fieldname) if previous else None)
+
+	def _load_saved_handovers(self):
+		self.set("desk_handovers", [])
+		if not self.name:
+			return
+		rows = frappe.get_all(
+			"Ticket Desk Handover",
+			filters={"parent": self.name, "parenttype": "Service Ticket", "parentfield": "desk_handovers"},
+			fields=["name", "user", "help_desk", "work_done", "findings", "handed_to", "recorded_at"],
+			order_by="idx asc",
+		)
+		for row in rows:
+			self.append("desk_handovers", row)
+
+	def _move_to_next_desk(self, work_done, findings):
+		"""Release this desk and let the next desk's manager hold the ticket."""
+		work_done = str(work_done or "").strip()
+		findings = str(findings or "").strip()
+		if not work_done:
+			frappe.throw("Add the work done on this ticket before escalating.")
+		if not findings:
+			frappe.throw("Add the findings for the next help desk.")
+		leaving = self.assignment_group
+		next_group = self._next_escalation_group()
+		self.flags.pending_handover = frappe._dict(
+			work_done=work_done,
+			findings=findings,
+			leaving=leaving,
+			next_group=next_group,
+		)
+		self.assignment_group = next_group
+		place_on_group_manager(self)
 		self.save()
-		notify_managers(self, f"Escalation waiting on {self.name}", reason)
+		email_group(self, "Escalated to your group", work_done=work_done, findings=findings)
 		return self.name
+
+	@frappe.whitelist()
+	def request_escalation(self, work_done=None, findings=None):
+		if self.escalation_state == "Pending Approval":
+			frappe.throw("An escalation is already waiting for manager approval.")
+		if self.assigned_to != frappe.session.user:
+			frappe.throw("Only the person who has this ticket can escalate it.", frappe.PermissionError)
+		self.details_decision = self.details_decision or ("Escalate" if self.information_status == "Missing" else self.details_decision)
+		return self._move_to_next_desk(work_done, findings)
 
 	@frappe.whitelist()
 	def approve_escalation(self):
 		require_manager(self)
 		if self.escalation_state != "Pending Approval":
 			frappe.throw("There is no escalation waiting for approval.")
-		next_group = frappe.db.get_value("ITSM Assignment Group", self.assignment_group, "escalate_to")
-		if not next_group:
-			frappe.throw("No upper group is configured for this assignment group.")
-		if next_group == self.assignment_group:
-			frappe.throw("The next group must be a different assignment group.")
-		self.assignment_group = next_group
-		self.assigned_to = None
-		self.escalation_state = "Approved"
-		self.escalation_level = int(self.escalation_level or 0) + 1
-		self.escalated_at = now_datetime()
-		self.add_comment("Comment", f"Escalation approved: {self.escalation_reason}")
-		self.save()
-		email_group(self, "Escalated to your group")
-		return self.name
+		reason = str(self.escalation_reason or "").strip()
+		return self._move_to_next_desk(reason, reason)
 
 	@frappe.whitelist()
 	def reject_escalation(self):
@@ -426,9 +562,14 @@ class ServiceTicket(Document):
 			frappe.throw("Only a resolved ticket can be approved or rejected.")
 		decision = str(decision or "").strip()
 		if decision == "Approved":
+			self._assert_ready_to_close()
 			self.resolution_decision = "Approved"
 			self.resolution_decision_reason = None
+			self.closed_datetime = now_datetime()
+			self.closed_by = frappe.session.user
+			self.status = "Closed"
 			self.add_comment("Comment", "Customer approved the resolution.")
+			self.add_comment("Comment", "Ticket Closed")
 			self.save(ignore_permissions=bool(self.flags.get("portal_gate")))
 			return self.name
 		if decision != "Rejected":
@@ -445,26 +586,29 @@ class ServiceTicket(Document):
 		return self.name
 
 	@frappe.whitelist()
-	def await_customer_details(self):
+	def await_customer_details(self, reason=None):
 		if self.information_status != "Missing":
 			frappe.throw("Customer details are already complete.")
 		if self.status in {"Closed", "Cancelled", "Resolved"}:
 			frappe.throw("This ticket can no longer wait for customer details.")
+		reason = str(reason or "").strip()
+		if not reason:
+			frappe.throw("Add the reason this ticket is on hold.")
 		self.details_decision = "Await Customer"
+		self.hold_reason = reason
 		self.flags.from_details_decision = True
 		self.status = "Awaiting Customer"
-		self.add_comment("Comment", "Waiting for the missing customer details.")
 		send_details_request(self)
 		self.save()
 		return self.name
 
 	@frappe.whitelist()
-	def escalate_missing_details(self, reason=None):
+	def escalate_missing_details(self, work_done=None, findings=None):
 		if self.information_status != "Missing":
 			frappe.throw("Customer details are already complete.")
 		self.details_decision = "Escalate"
 		self.save()
-		return self.request_escalation(reason)
+		return self.request_escalation(work_done, findings)
 
 	def request_reopen(self, reason=None, ignore_permissions=False):
 		if self.status == "Closed":

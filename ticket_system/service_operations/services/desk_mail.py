@@ -167,13 +167,16 @@ STATUS_MESSAGE = letter(
 
 RESOLUTION_MESSAGE = letter(
 	"The AnantDV Service Desk has marked ticket <strong>{{ doc.name }}</strong> resolved. "
-	"Please confirm whether the matter is closed. Approving the resolution closes the ticket. "
-	"Rejecting it reopens this same ticket.",
-	"Use the link below to record your decision. You may also reply to this email.",
+	"Close the ticket if the matter is solved. Reopen it if it is not. "
+	"Closing records your acceptance. Reopening sends this same ticket back to the service desk.",
+	"Choose one of the actions below. A reply to this email also reopens the ticket.",
 	extra=(
 		f'<p style="margin:20px 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:0.08em;color:{MUTED};">RESOLUTION</p>'
 		'<div style="padding:12px 14px;border:1px solid ' + RULE + ';font-size:14px;line-height:1.6;">{{ (doc.resolution or "No resolution text was recorded.") | safe }}</div>'
-		'<p style="margin:16px 0 0;"><a href="{{ review_url }}" style="color:' + NAVY + ';">Review and confirm this resolution</a></p>'
+		'<p style="margin:16px 0 0;">'
+		f'<a href="{{{{ review_url }}}}" style="display:inline-block;margin:0 12px 8px 0;padding:10px 16px;background:{NAVY};color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:14px;">Close the ticket</a>'
+		f'<a href="{{{{ review_url }}}}" style="display:inline-block;margin:0 0 8px 0;padding:10px 16px;background:#ffffff;color:{NAVY};text-decoration:none;border:1px solid {NAVY};font-family:Arial,Helvetica,sans-serif;font-size:14px;">Reopen the ticket</a>'
+		"</p>"
 	),
 )
 
@@ -211,7 +214,7 @@ _DESK_ROWS = (
 )
 
 
-def helpdesk_notice(heading: str, lead: str) -> str:
+def helpdesk_notice(heading: str, lead: str, action: str | None = None) -> str:
 	"""Internal help-desk letter. Heading and lead are already safe to place in HTML."""
 	cells = []
 	for label, value in _DESK_ROWS:
@@ -224,6 +227,11 @@ def helpdesk_notice(heading: str, lead: str) -> str:
 			"</tr>"
 		)
 	rows = "".join(cells)
+	action_text = action or (
+		"Open the ticket and review the customer, equipment, and due dates above. "
+		"If the ticket is still unassigned, the member who will carry the work should accept ownership on the ticket. "
+		"Record all progress on the ticket. Do not write to the customer from a personal mailbox."
+	)
 	return f"""\
 <div style="margin:0;padding:24px 12px;background:{PAPER};font-family:Georgia,'Times New Roman',serif;color:{INK};">
   <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid {RULE};">
@@ -261,7 +269,7 @@ def helpdesk_notice(heading: str, lead: str) -> str:
     <tr>
       <td colspan="2" style="padding:20px 28px 8px;font-size:16px;line-height:1.6;">
         <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:0.08em;color:{MUTED};">ACTION REQUIRED</p>
-        <p style="margin:0 0 16px;">Open the ticket and review the customer, equipment, and due dates above. If the ticket is still unassigned, the member who will carry the work should accept ownership on the ticket. Record all progress on the ticket. Do not write to the customer from a personal mailbox.</p>
+        <p style="margin:0 0 16px;">{action_text}</p>
         <p style="margin:0 0 16px;"><a href="{{{{ frappe.utils.get_url('/app/service-ticket/' ~ doc.name) }}}}" style="font-family:Arial,Helvetica,sans-serif;display:inline-block;background:{NAVY};color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 18px;">Open this ticket</a></p>
         <p style="margin:0;">Yours faithfully,<br><strong>AnantDV Help Desk</strong><br>Service Operations</p>
       </td>

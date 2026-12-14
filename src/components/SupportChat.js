@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import EmailThread from "@/components/EmailThread";
+import ResolutionChoice from "@/components/ResolutionChoice";
 import { useTickets } from "@/components/TicketsProvider";
 import { IconChat, StatusPill, primaryBtn } from "@/components/ui";
 import { byUpdated } from "@/lib/tickets";
@@ -74,7 +75,7 @@ export default function SupportChat({ open, onOpenChange }) {
                   <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{selected.subject}</h2>
                   <StatusPill status={selected.status || selected.erpStatus} />
                 </header>
-                <EmailThread ticket={selected} now={now} onSend={sendMessage} variant="desk" />
+                <EmailThread ticket={selected} now={now} onSend={sendMessage} variant="desk" preface={<ResolutionChoice ticket={selected} />} />
               </>
             ) : (
               <p className="m-auto max-w-xs px-6 text-center text-sm leading-6 text-mute">

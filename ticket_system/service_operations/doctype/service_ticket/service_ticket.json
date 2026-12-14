@@ -35,6 +35,7 @@
   "routing_service_team",
   "assignment_group",
   "assigned_to",
+  "accepted_by",
   "priority",
   "override_reason",
   "major_incident",
@@ -44,6 +45,7 @@
   "change_request",
   "status",
   "pending_reason",
+  "hold_reason",
   "workflow_section",
   "information_status",
   "details_decision",
@@ -53,6 +55,7 @@
   "escalation_requested_at",
   "escalation_level",
   "escalated_at",
+  "desk_handovers",
   "cancellation_state",
   "cancellation_reason",
   "cancellation_requested_by",
@@ -318,6 +321,14 @@
    "options": "User"
   },
   {
+   "fieldname": "accepted_by",
+   "fieldtype": "Link",
+   "label": "Accepted By",
+   "options": "User",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
    "default": "Medium",
    "fieldname": "priority",
    "fieldtype": "Select",
@@ -369,7 +380,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "New\nOpen\nAssigned\nRemote Support\nRemote Resolved\nOnsite Required\nScheduled\nIn Progress\nPending\nAwaiting Customer\nAwaiting Parts\nWork In Progress\nResolved\nReopen Requested\nClosed\nCancelled",
+   "options": "New\nOpen\nAssigned\nRemote Support\nRemote Resolved\nOnsite Required\nScheduled\nPending\nAwaiting Customer\nAwaiting Parts\nWork In Progress\nResolved\nReopen Requested\nClosed\nCancelled",
    "search_index": 1
   },
   {
@@ -378,6 +389,12 @@
    "fieldtype": "Select",
    "label": "Pending Reason",
    "options": "\nWaiting for Customer\nWaiting for Vendor\nWaiting for Parts\nWaiting for Change\nWaiting for Problem Investigation\nScheduled\nOther"
+  },
+  {
+   "depends_on": "eval:['Pending','Awaiting Customer','Awaiting Parts'].includes(doc.status) || !!doc.hold_reason",
+   "fieldname": "hold_reason",
+   "fieldtype": "Small Text",
+   "label": "Hold Reason"
   },
   {
    "fieldname": "workflow_section",
@@ -404,12 +421,14 @@
    "fieldtype": "Select",
    "label": "Escalation State",
    "options": "\nPending Approval\nApproved\nRejected",
+   "permlevel": 1,
    "read_only": 1
   },
   {
    "fieldname": "escalation_reason",
    "fieldtype": "Small Text",
    "label": "Escalation Reason",
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -417,12 +436,14 @@
    "fieldtype": "Link",
    "label": "Escalation Requested By",
    "options": "User",
+   "permlevel": 1,
    "read_only": 1
   },
   {
    "fieldname": "escalation_requested_at",
    "fieldtype": "Datetime",
    "label": "Escalation Requested At",
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -430,12 +451,24 @@
    "fieldname": "escalation_level",
    "fieldtype": "Int",
    "label": "Escalation Level",
+   "permlevel": 1,
    "read_only": 1
   },
   {
    "fieldname": "escalated_at",
    "fieldtype": "Datetime",
    "label": "Escalated At",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "cannot_add_rows": 1,
+   "cannot_delete_rows": 1,
+   "fieldname": "desk_handovers",
+   "fieldtype": "Table",
+   "label": "Desk Handovers",
+   "options": "Ticket Desk Handover",
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -975,6 +1008,54 @@
    "create": 1,
    "read": 1,
    "report": 1,
+   "role": "ITSM Technician",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Service Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Service Dispatcher",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Service Technician",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "ITSM Service Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "ITSM Administrator",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "ITSM Service Desk User",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
    "role": "ITSM Technician",
    "write": 1
   }

@@ -124,7 +124,6 @@ export default function EmailThread({ ticket, now, onSend, variant = "embedded",
   return (
     <div className={page || desk ? "flex min-h-0 min-w-0 flex-1 flex-col" : ""}>
       <div ref={logRef} data-tour={logTour || undefined} role="log" aria-label="Conversation" className={logClass}>
-        {preface}
         <div className="mt-auto flex flex-col gap-3">
           {messages.length ? (
             messages.map((message) => (
@@ -135,6 +134,7 @@ export default function EmailThread({ ticket, now, onSend, variant = "embedded",
           )}
         </div>
       </div>
+      {preface}
       {desk ? (
         <form data-tour={composeTour || undefined} onSubmit={submit} className="hide-scroll flex h-[76px] shrink-0 items-center gap-2 overflow-x-auto border-t border-accent/35 bg-accent/[0.08] px-3">
           {photos.map((item) => (

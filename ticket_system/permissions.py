@@ -49,6 +49,49 @@ def ensure_customer_ticket_read():
 
 		validate_permissions_for_doctype("Service Ticket")
 		frappe.clear_cache(doctype="Service Ticket")
+	ensure_desk_handover_access()
+
+
+# Roles that already write a Service Ticket. They also read and write the staff-only handover.
+DESK_HANDOVER_ROLES = (
+	"Service Manager",
+	"Service Dispatcher",
+	"Service Technician",
+	"System Manager",
+	"ITSM Service Manager",
+	"ITSM Administrator",
+	"ITSM Service Desk User",
+	"ITSM Technician",
+)
+
+
+def ensure_desk_handover_access():
+	"""Keep staff handover access when Custom DocPerm replaces the DocType permissions."""
+	if not frappe.db.exists("DocType", "Service Ticket"):
+		return
+	if not frappe.db.exists("Custom DocPerm", {"parent": "Service Ticket"}):
+		return
+	from frappe.permissions import add_permission, update_permission_property
+
+	changed = False
+	for role in DESK_HANDOVER_ROLES:
+		if not frappe.db.exists("Role", role):
+			continue
+		filters = {"parent": "Service Ticket", "role": role, "permlevel": 1, "if_owner": 0}
+		if not frappe.db.exists("Custom DocPerm", filters):
+			add_permission("Service Ticket", role, 1, "read")
+			changed = True
+		current = frappe.db.get_value("Custom DocPerm", filters, ["read", "write"], as_dict=True)
+		if not current:
+			continue
+		if not current.read:
+			update_permission_property("Service Ticket", role, 1, "read", 1, validate=False)
+			changed = True
+		if not current.write:
+			update_permission_property("Service Ticket", role, 1, "write", 1, validate=False)
+			changed = True
+	if changed:
+		frappe.clear_cache(doctype="Service Ticket")
 
 
 def service_ticket_has_permission(doc, ptype="read", user=None, debug=False):
