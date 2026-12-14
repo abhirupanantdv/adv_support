@@ -19,7 +19,7 @@ class TestPhase2Operations(FrappeTestCase):
 		self.assertEqual(ticket.item_code, self.item)
 		self.assertEqual(ticket.status, "Open")
 		self.assertTrue(ticket.response_due)
-		self.assertTrue(ticket.resolution_due)
+		self.assertFalse(ticket.resolution_due)
 		self.assertEqual(ticket.coverage_source, "No Coverage")
 
 	def test_ticket_rejects_equipment_for_other_customer(self):
@@ -147,6 +147,7 @@ class TestPhase2Operations(FrappeTestCase):
 				"customer": self.customer,
 				"customer_equipment": self.equipment.name,
 				"subject": "Printer not printing",
+				"contact_email": "ops-ticket@example.com",
 				"ticket_type": "Breakdown",
 				"priority": "High",
 				"reported_datetime": now_datetime(),

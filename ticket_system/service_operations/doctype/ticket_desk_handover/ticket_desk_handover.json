@@ -1,0 +1,70 @@
+{
+ "actions": [],
+ "creation": "2026-12-11 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": ["user", "help_desk", "work_done", "findings", "handed_to", "recorded_at"],
+ "fields": [
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "User",
+   "options": "User",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "help_desk",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Help Desk",
+   "options": "ITSM Assignment Group",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "work_done",
+   "fieldtype": "Text",
+   "in_list_view": 1,
+   "label": "Work Done",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "findings",
+   "fieldtype": "Text",
+   "in_list_view": 1,
+   "label": "Findings",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "handed_to",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Handed To",
+   "options": "ITSM Assignment Group",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "recorded_at",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Recorded At",
+   "read_only": 1,
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-11 00:00:00.000000",
+ "module": "Service Operations",
+ "name": "Ticket Desk Handover",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "idx",
+ "sort_order": "ASC",
+ "states": []
+}

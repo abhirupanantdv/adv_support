@@ -32,8 +32,41 @@ def _from_account(doc, ticket):
 	return bool(mapped and mapped in users)
 
 
+HUMAN_REPLY_COMMANDS = {"frappe.desk.form.utils.add_comment", "ticket_system.api.reply_ticket"}
+
+
+def _is_human_reply(doc):
+	"""True for a reply typed into the desk comment box or the portal chat.
+
+	System notes such as "Ticket Created" are also Comments, but code writes them, so they
+	must never be emailed to a customer.
+	"""
+	return str(frappe.form_dict.get("cmd") or "") in HUMAN_REPLY_COMMANDS
+
+
+def _email_unregistered(doc, ticket, recipient):
+	"""An unregistered sender has no portal, so every staff reply goes to their own email."""
+	if frappe.flags.get("skip_ticket_reply_email") or "@" not in recipient:
+		return
+	if not _is_human_reply(doc):
+		return
+	if str(doc.comment_email or "").strip().lower() == recipient.lower():
+		return
+	frappe.sendmail(
+		recipients=[recipient],
+		subject=f"Re: {_title(ticket)} ({ticket.name})",
+		message=doc.content or "",
+		reference_doctype=doc.reference_doctype,
+		reference_name=ticket.name,
+		delayed=True,
+	)
+
+
 def _notify_customer(doc, ticket):
 	recipient = str(ticket.get("contact_email") or "").strip()
+	if ticket.get("ticket_user_type") == "Unregistered User":
+		_email_unregistered(doc, ticket, recipient)
+		return
 	from ticket_system.api import account_users
 
 	targets = account_users(ticket.get("customer"))
@@ -188,7 +221,7 @@ def _ticket_row(ticket_doctype, name):
 		return None
 	meta = frappe.get_meta(ticket_doctype)
 	fields = ["name", "owner"]
-	for field in ("subject", "customer", "contact_email", "assigned_to", "assigned_technician"):
+	for field in ("subject", "customer", "contact_email", "assigned_to", "assigned_technician", "ticket_user_type"):
 		if meta.has_field(field):
 			fields.append(field)
 	return frappe.db.get_value(ticket_doctype, name, fields, as_dict=True)

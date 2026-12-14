@@ -8,7 +8,7 @@ from frappe.query_builder import Criterion
 from frappe.query_builder.functions import Lower
 from frappe.utils.file_manager import save_file
 
-from ticket_system.status_pass import make_status_pass, read_status_pass
+from ticket_system.status_pass import make_status_pass, read_resolution_pass, read_status_pass
 
 DOCTYPES_PATH = Path(__file__).resolve().parent.parent / "config" / "doctypes.json"
 DOCTYPE_KEYS = ("ticket", "customer", "site", "contact", "equipment", "file")
@@ -34,6 +34,11 @@ TICKET_FIELDS = [
     "reported_datetime",
     "reported_by",
     "managed_by_self",
+    "project",
+    "resolution_decision",
+    "cancellation_state",
+    "information_status",
+    "resolution",
 ]
 
 PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"]
@@ -545,6 +550,7 @@ def get_options():
         "impacts": load("impacts", lambda: _choice_options(meta, "impact")),
         "priorities": load("priorities", lambda: _choice_or_fallback(meta, "priority", PRIORITY_FALLBACK)),
         "statuses": load("statuses", lambda: _choice_options(meta, "status")),
+        "projects": load("projects", _ticket_projects),
         "requester": _requester_profile(),
         "warnings": " ".join(str(item) for item in warnings),
     }
@@ -595,6 +601,8 @@ def create_ticket():
         frappe.throw(_("This account is not linked to a customer."), frappe.PermissionError)
 
     payload = {"doctype": _doctypes()["ticket"], "customer": customer, "subject": subject}
+    if meta.has_field("ticket_user_type"):
+        payload["ticket_user_type"] = "Registered User"
     series = "ST-.YYYY.-.#####"
     series_field = meta.get_field("naming_series")
     if series_field:
@@ -619,6 +627,7 @@ def create_ticket():
     _assign_sub_category(payload, meta, category, data.get("subCategory"))
     _assign_choice(payload, meta, "impact", data.get("impact"), "impact")
     _assign_choice(payload, meta, "priority", data.get("priority"), "priority")
+    _assign_project(payload, meta, data.get("project"), customer)
 
     description = str(data.get("description") or "").strip()
     if description and meta.has_field("description"):
@@ -665,10 +674,83 @@ def reply_ticket():
     ).insert(ignore_permissions=True)
 
     doc = frappe.get_doc(ticket_doctype, ticket)
+    if doc.status == "Resolved":
+        doc.request_reopen(text or "Customer replied on the portal.", ignore_permissions=True)
+        doc.reload()
     labels = _sub_category_labels([doc.get("sub_category")])
     files = _files_for([doc.name])
     comments = _comments_for([doc.name])
     return {"ticket": _mapped_tickets([doc.as_dict()], files, labels, comments)[0]}
+
+
+@frappe.whitelist(methods=["POST"])
+def portal_resolution_decision():
+    data = _request_data()
+    doc = _portal_ticket(data.get("ticket"))
+    doc.flags.portal_gate = True
+    doc.decide_resolution(data.get("decision"), data.get("reason"))
+    doc.reload()
+    return {"ticket": _one_ticket(doc)}
+
+
+@frappe.whitelist(methods=["POST"])
+def portal_request_cancellation():
+    data = _request_data()
+    doc = _portal_ticket(data.get("ticket"))
+    doc.flags.portal_gate = True
+    doc.request_cancellation(data.get("reason"))
+    doc.reload()
+    return {"ticket": _one_ticket(doc)}
+
+
+@frappe.whitelist(allow_guest=True)
+def resolution_link(token=None):
+    name = read_resolution_pass(token or (_request_data().get("token")))
+    if not name or not frappe.db.exists("Service Ticket", name):
+        return {"ticket": None}
+    row = frappe.db.get_value(
+        "Service Ticket",
+        name,
+        ["name", "subject", "status", "resolution", "resolution_decision"],
+        as_dict=True,
+    )
+    return {
+        "ticket": {
+            "id": row.name,
+            "subject": row.subject or "",
+            "status": row.status or "",
+            "resolution": _plain(row.resolution),
+            "resolutionDecision": row.resolution_decision or "",
+        }
+    }
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def submit_resolution_decision():
+    data = _request_data()
+    name = read_resolution_pass(data.get("token"))
+    if not name:
+        frappe.throw(_("This link is not valid."))
+    doc = frappe.get_doc("Service Ticket", name)
+    doc.flags.portal_gate = True
+    doc.decide_resolution(data.get("decision"), data.get("reason"))
+    return {"status": doc.status, "resolutionDecision": doc.resolution_decision}
+
+
+def _portal_ticket(name):
+    name = str(name or "").strip()
+    if not TICKET_NAME.match(name) or not frappe.db.exists("Service Ticket", name):
+        frappe.throw(_("Ticket not found"), frappe.DoesNotExistError)
+    if not _can_use_ticket(name):
+        frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
+    return frappe.get_doc("Service Ticket", name)
+
+
+def _one_ticket(doc):
+    labels = _sub_category_labels([doc.get("sub_category")])
+    files = _files_for([doc.name])
+    comments = _comments_for([doc.name])
+    return _mapped_tickets([doc.as_dict()], files, labels, comments)[0]
 
 
 @frappe.whitelist()
@@ -796,6 +878,52 @@ def _category_rows():
 
 def _ticket_categories():
     return _category_rows()
+
+
+def _ticket_projects():
+    customer = _portal_customer()
+    user = frappe.session.user
+    if not customer or not user or user == "Guest" or not frappe.db.exists("DocType", "Project"):
+        return []
+    rows = frappe.db.sql(
+        """select p.name, p.project_name
+        from `tabProject` p
+        inner join `tabProject User` pu
+            on pu.parent = p.name
+            and pu.parenttype = 'Project'
+            and pu.user = %s
+        where ifnull(p.status, 'Open') not in ('Completed', 'Cancelled')
+            and (ifnull(p.customer, '') = '' or p.customer = %s)
+        order by p.project_name asc
+        limit 200""",
+        (user, customer),
+        as_dict=True,
+    )
+    return [{"name": row.name, "label": row.project_name or row.name} for row in rows]
+
+
+def _assign_project(payload, meta, value, customer):
+    text = str(value or "").strip()
+    if not text or not meta.has_field("project"):
+        return
+    if not frappe.db.exists("Project", text):
+        frappe.throw(_("Choose a project from the list."))
+    owner = str(frappe.db.get_value("Project", text, "customer") or "").strip()
+    if owner and owner != customer:
+        frappe.throw(_("Choose a project for your account."))
+    if not frappe.db.exists(
+        "Project User",
+        {"parent": text, "parenttype": "Project", "user": frappe.session.user},
+    ):
+        frappe.throw(_("Choose a project you belong to."))
+    payload["project"] = text
+
+
+def _project_label(name):
+    name = str(name or "").strip()
+    if not name or not frappe.db.exists("DocType", "Project"):
+        return name
+    return frappe.db.get_value("Project", name, "project_name") or name
 
 
 def _sub_categories():
@@ -1082,12 +1210,16 @@ def _map_ticket(doc, files, sub_labels=None, comments=None, contact_labels=None,
         "customerEquipment": doc.get("customer_equipment") or "",
         "ticketType": doc.get("ticket_type") or "",
         "category": doc.get("category") or "",
+        "project": _project_label(doc.get("project")),
         "subCategory": sub_name,
         "subCategoryLabel": sub_labels.get(sub_name) or sub_name,
         "impact": doc.get("impact") or "",
         "priority": doc.get("priority") or "",
         "status": doc.get("status") or "",
         "erpStatus": doc.get("status") or "",
+        "resolutionDecision": doc.get("resolution_decision") or "",
+        "cancellationState": doc.get("cancellation_state") or "",
+        "informationStatus": doc.get("information_status") or "",
         "description": description,
         "createdAt": created,
         "updatedAt": updated,

@@ -21,6 +21,7 @@ const EMPTY = {
   customerSite: "",
   customerEquipment: "",
   ticketType: "",
+  project: "",
   category: "",
   subCategory: "",
   impact: "",
@@ -233,6 +234,7 @@ export default function NewTicketForm() {
           <FormSection title="Classification">
             <div className="grid items-start gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
               <SelectField label="Ticket Type" id="ticket-type" value={form.ticketType} onChange={(value) => setField("ticketType", value)} choices={options?.ticketTypes || []} placeholder="No ticket type" />
+              <SelectField label="Project" id="project" value={form.project} onChange={(value) => setField("project", value)} options={asOptions(options?.projects)} placeholder="No project" />
               <SelectField label="Category" id="category" value={form.category} onChange={(value) => setField("category", value)} options={options?.ticketCategories || []} placeholder="No category" />
               <SelectField label="Sub Category" id="sub-category" value={form.subCategory} onChange={(value) => setField("subCategory", value)} options={(options?.subCategories || []).filter((item) => item.category === form.category)} placeholder={form.category ? "No sub category" : "Choose a category first"} disabled={!form.category} />
               <SelectField label="Impact" id="impact" value={form.impact} onChange={(value) => setField("impact", value)} choices={options?.impacts || []} placeholder="No impact" />

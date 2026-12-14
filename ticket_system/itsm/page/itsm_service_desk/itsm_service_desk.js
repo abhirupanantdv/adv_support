@@ -35,7 +35,7 @@ function load_service_desk(page) {
 function render_kpis(page, kpis) {
 	const labels = {
 		new: __("New"),
-		unassigned: __("Unassigned"),
+		unassigned: __("Group Queue"),
 		p1: __("P1"),
 		p2: __("P2"),
 		sla_at_risk: __("SLA At Risk"),
@@ -57,7 +57,7 @@ function render_kpis(page, kpis) {
 function render_queues(page, data) {
 	const sections = [
 		["my_queue", __("My Queue")],
-		["unassigned_queue", __("Unassigned Queue")],
+		["unassigned_queue", __("Group Queue")],
 		["critical_incidents", __("Critical Incidents")],
 		["sla_at_risk", __("SLA At Risk")],
 	];

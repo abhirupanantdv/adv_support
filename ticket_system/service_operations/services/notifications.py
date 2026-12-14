@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import frappe
 
-from ticket_system.service_operations.services.sla import update_ticket_sla_status
+from ticket_system.service_operations.services.sla import (
+	ServiceSLAEngine,
+	sync_sla_pause,
+	update_ticket_sla_status,
+)
 
 
 def evaluate_active_ticket_slas():
@@ -13,6 +17,9 @@ def evaluate_active_ticket_slas():
 	)
 	for row in tickets:
 		ticket = frappe.get_doc("Service Ticket", row.name)
+		sync_sla_pause(ticket)
+		result = ServiceSLAEngine(ticket).calculate()
+		ticket.response_due = result["response_due"]
 		update_ticket_sla_status(ticket)
 		_notify_threshold(ticket, "response")
 		_notify_threshold(ticket, "resolution")

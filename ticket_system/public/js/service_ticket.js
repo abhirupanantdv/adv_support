@@ -3,7 +3,9 @@ frappe.ui.form.on("Service Ticket", {
 		frm.set_value("sub_category", "");
 	},
 	refresh(frm) {
+		frm._previous_status = frm.doc.status;
 		setup_comment_media(frm);
+		show_system_times(frm);
 		if (!frm.is_new()) {
 			frm.add_custom_button(__("Create Service Job"), () => {
 				frm.call("create_service_job").then((r) => {
@@ -28,9 +30,6 @@ frappe.ui.form.on("Service Ticket", {
 				);
 			}
 			if (frm.doc.status === "Resolved") {
-				frm.add_custom_button(__("Close Ticket"), () =>
-					frm.call("close_ticket").then(() => frm.refresh())
-				);
 				frm.add_custom_button(__("Create Knowledge Article"), () => {
 					frm.call("create_knowledge_article").then((r) => {
 						if (r.message) frappe.set_route("Form", "ITSM Knowledge Article", r.message);
@@ -57,6 +56,12 @@ frappe.ui.form.on("Service Ticket", {
 					__("ITSM")
 				);
 			}
+			add_workflow_buttons(frm);
+			add_queue_buttons(frm);
+			frm.set_query("assigned_to", () => ({
+				query: "ticket_system.service_operations.services.workflow.group_user_query",
+				filters: { assignment_group: frm.doc.assignment_group },
+			}));
 		}
 	},
 	impact(frm) {
@@ -72,6 +77,9 @@ frappe.ui.form.on("Service Ticket", {
 			);
 		}
 	},
+	status(frm) {
+		prompt_for_hold(frm);
+	},
 	customer_equipment(frm) {
 		if (!frm.doc.customer_equipment) return;
 		frappe.db.get_doc("Customer Equipment", frm.doc.customer_equipment).then((equipment) => {
@@ -85,6 +93,191 @@ frappe.ui.form.on("Service Ticket", {
 		});
 	},
 });
+
+function show_system_times(frm) {
+	// System Settings hides empty read-only fields. These stamps stay on the form while they are still empty.
+	for (const fieldname of ["acknowledged_at", "first_response_datetime"]) {
+		const field = frm.get_field(fieldname);
+		if (!field) continue;
+		field.df.get_status = () => "Read";
+		field.refresh();
+	}
+}
+
+function add_workflow_buttons(frm) {
+	const closed = ["Closed", "Cancelled"].includes(frm.doc.status);
+	if (
+		!closed &&
+		frm.doc.escalation_state !== "Pending Approval" &&
+		frm.doc.assignment_group &&
+		frm.doc.assigned_to === frappe.session.user
+	) {
+		frm.add_custom_button(__("Escalate"), () => {
+			prompt_handover((work_done, findings) => {
+				call_gate(frm, "request_escalation", { work_done, findings });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.escalation_state === "Pending Approval") {
+		frm.add_custom_button(__("Approve Escalation"), () => call_gate(frm, "approve_escalation"), __("Workflow"));
+		frm.add_custom_button(__("Reject Escalation"), () => call_gate(frm, "reject_escalation"), __("Workflow"));
+	}
+	if (!closed && frm.doc.status !== "Resolved" && frm.doc.cancellation_state !== "Pending Approval") {
+		frm.add_custom_button(__("Request Cancellation"), () => {
+			prompt_text(__("Why is this ticket being cancelled?"), __("Request cancellation"), (reason) => {
+				call_gate(frm, "request_cancellation", { reason });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.cancellation_state === "Pending Approval") {
+		frm.add_custom_button(__("Approve Cancellation"), () => call_gate(frm, "approve_cancellation"), __("Workflow"));
+		frm.add_custom_button(__("Reject Cancellation"), () => call_gate(frm, "reject_cancellation"), __("Workflow"));
+	}
+	if (frm.doc.information_status === "Missing" && !["Closed", "Cancelled", "Resolved"].includes(frm.doc.status)) {
+		frm.add_custom_button(__("Await Customer"), () => {
+			prompt_text(__("Why is this ticket on hold?"), __("Hold"), (reason) => {
+				call_gate(frm, "await_customer_details", { reason });
+			});
+		}, __("Workflow"));
+		frm.add_custom_button(__("Escalate Missing Details"), () => {
+			prompt_handover((work_done, findings) => {
+				call_gate(frm, "escalate_missing_details", { work_done, findings });
+			});
+		}, __("Workflow"));
+	}
+	if (frm.doc.status === "Reopen Requested") {
+		frm.add_custom_button(__("Mark Valid"), () => call_gate(frm, "mark_reopen_valid"), __("Workflow"));
+		frm.add_custom_button(__("Not Valid"), () => call_gate(frm, "mark_reopen_invalid"), __("Workflow"));
+	}
+}
+
+function add_queue_buttons(frm) {
+	if (["Closed", "Cancelled"].includes(frm.doc.status) || !frm.doc.assignment_group) return;
+	frappe.call({
+		method: "ticket_system.service_operations.services.workflow.queue_button_state",
+		args: { ticket: frm.doc.name },
+		callback(r) {
+			const state = r.message || {};
+			if (state.can_accept) {
+				frm.add_custom_button(__("Accept"), () => call_gate(frm, "accept_ticket"), __("Workflow"));
+			}
+			if (state.can_assign) {
+				frm.add_custom_button(
+					__("Assign to member"),
+					() => {
+						const dialog = new frappe.ui.Dialog({
+							title: __("Assign to member"),
+							fields: [
+								{
+									fieldname: "user",
+									fieldtype: "Link",
+									options: "User",
+									label: __("Member"),
+									reqd: 1,
+									get_query: () => ({
+										query: "ticket_system.service_operations.services.workflow.group_user_query",
+										filters: { assignment_group: frm.doc.assignment_group },
+									}),
+								},
+							],
+						});
+						dialog.set_primary_action(__("Assign"), () => {
+							const values = dialog.get_values();
+							if (!values) return;
+							dialog.hide();
+							call_gate(frm, "assign_to_member", { user: values.user });
+						});
+						dialog.show();
+					},
+					__("Workflow")
+				);
+			}
+		},
+	});
+}
+
+const HOLD_STATUSES = ["Pending", "Awaiting Customer", "Awaiting Parts"];
+
+function prompt_for_hold(frm) {
+	if (frm._suppress_hold_prompt) {
+		frm._previous_status = frm.doc.status;
+		return;
+	}
+	const previous = frm._previous_status;
+	const next = frm.doc.status;
+	if (!previous || previous === next || !HOLD_STATUSES.includes(next)) {
+		frm._previous_status = next;
+		return;
+	}
+	prompt_text(
+		__("Why is this ticket on hold?"),
+		__("Hold"),
+		(reason) => {
+			frm._suppress_hold_prompt = true;
+			frm.set_value("hold_reason", reason).then(() => {
+				frm._previous_status = next;
+				frm._suppress_hold_prompt = false;
+			});
+		},
+		() => {
+			frm._suppress_hold_prompt = true;
+			frm.set_value("status", previous).then(() => {
+				frm._previous_status = previous;
+				frm._suppress_hold_prompt = false;
+			});
+		}
+	);
+}
+
+function prompt_handover(done) {
+	const dialog = new frappe.ui.Dialog({
+		title: __("Escalate"),
+		fields: [
+			{
+				fieldname: "work_done",
+				fieldtype: "Small Text",
+				label: __("Work done on this ticket"),
+				reqd: 1,
+			},
+			{
+				fieldname: "findings",
+				fieldtype: "Small Text",
+				label: __("Findings for the next help desk"),
+				reqd: 1,
+			},
+		],
+	});
+	dialog.set_primary_action(__("Escalate"), () => {
+		const values = dialog.get_values();
+		if (!values) return;
+		dialog.hide();
+		done(values.work_done, values.findings);
+	});
+	dialog.show();
+}
+
+function prompt_text(label, title, done, on_cancel) {
+	const dialog = new frappe.ui.Dialog({
+		title,
+		fields: [{ fieldname: "reason", fieldtype: "Small Text", label, reqd: 1 }],
+	});
+	let submitted = false;
+	dialog.set_primary_action(__("Submit"), () => {
+		const values = dialog.get_values();
+		if (!values) return;
+		submitted = true;
+		dialog.hide();
+		done(values.reason);
+	});
+	dialog.onhide = () => {
+		if (!submitted && on_cancel) on_cancel();
+	};
+	dialog.show();
+}
+
+function call_gate(frm, method, args) {
+	frm.call({ method, doc: frm.doc, args: args || {}, freeze: true }).then(() => frm.reload_doc());
+}
 
 const PHOTO_LIMIT = 10 * 1024 * 1024;
 const VIDEO_LIMIT = 25 * 1024 * 1024;
