@@ -15,7 +15,7 @@ from ticket_system.service_operations.services.desk_mail import (
 	RESOLUTION_SUBJECT,
 	render_letter,
 )
-from ticket_system.service_operations.services.mail import queue_document_mail
+from ticket_system.service_operations.services.mail import customer_update_recipients, queue_document_mail
 from ticket_system.status_pass import make_resolution_pass
 
 
@@ -157,16 +157,16 @@ def apply_acknowledgement(ticket_name, sent_at):
 
 def send_opened_notice(ticket) -> None:
 	"""The opened letter follows the received letter, once the ticket is opened."""
-	recipient = str(ticket.contact_email or "").strip()
-	if "@" not in recipient:
+	recipients = customer_update_recipients(ticket)
+	if not recipients:
 		return
 	subject, message = render_letter(CREATED_SUBJECT, CREATED_MESSAGE, ticket)
-	queue_document_mail("Service Ticket", ticket.name, [recipient], subject, message, raw_html=True)
+	queue_document_mail("Service Ticket", ticket.name, recipients, subject, message, raw_html=True)
 
 
 def send_resolution_request(ticket) -> None:
-	recipient = str(ticket.contact_email or "").strip()
-	if "@" not in recipient or ticket.resolution_decision == "Approved":
+	recipients = customer_update_recipients(ticket)
+	if not recipients or ticket.resolution_decision == "Approved":
 		return
 	token = make_resolution_pass(ticket.name)
 	if not token:
@@ -177,13 +177,13 @@ def send_resolution_request(ticket) -> None:
 		ticket,
 		review_url=get_url(f"/ticket/resolution/{token}"),
 	)
-	queue_document_mail("Service Ticket", ticket.name, [recipient], subject, message, raw_html=True)
+	queue_document_mail("Service Ticket", ticket.name, recipients, subject, message, raw_html=True)
 
 
 def send_details_request(ticket) -> None:
-	recipient = str(ticket.contact_email or "").strip()
-	if "@" not in recipient:
+	recipients = customer_update_recipients(ticket)
+	if not recipients:
 		ticket.add_comment("Comment", "Customer details are missing and there is no contact email to write to.")
 		return
 	subject, message = render_letter(DETAILS_SUBJECT, DETAILS_MESSAGE, ticket)
-	queue_document_mail("Service Ticket", ticket.name, [recipient], subject, message, raw_html=True)
+	queue_document_mail("Service Ticket", ticket.name, recipients, subject, message, raw_html=True)

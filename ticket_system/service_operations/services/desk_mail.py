@@ -316,8 +316,9 @@ def publish_customer_notices() -> None:
 		current_subject, current_message, enabled = frappe.db.get_value(
 			"Notification", name, ["subject", "message", "enabled"]
 		)
-		# The duplicate acknowledgement notice stays off. Customer ticket is the received letter, sent first.
-		enabled_value = 0 if name == "Service Ticket Email Acknowledgement" else enabled
+		# The duplicate acknowledgement and the role-wide new-ticket notice stay off.
+		# The desk letter is sent to the ticket's own assignment group.
+		enabled_value = 0 if name in {"Service Ticket Email Acknowledgement", "Service Ticket - New"} else enabled
 		if current_subject == subject and current_message == message and enabled == enabled_value:
 			continue
 		frappe.db.set_value(
@@ -328,6 +329,7 @@ def publish_customer_notices() -> None:
 		)
 	_enable_customer_ticket_notice()
 	_skip_open_on_status_mail()
+	_limit_status_mail_to_customer()
 	frappe.db.commit()
 
 
@@ -348,13 +350,7 @@ def _enable_customer_ticket_notice() -> None:
 		updates["enabled"] = 1
 	if updates:
 		frappe.db.set_value("Notification", name, updates, update_modified=False)
-	if not frappe.db.exists(
-		"Notification Recipient",
-		{"parent": name, "receiver_by_document_field": "contact_email"},
-	):
-		notice = frappe.get_doc("Notification", name)
-		notice.append("recipients", {"receiver_by_document_field": "contact_email"})
-		notice.save(ignore_permissions=True)
+	_ensure_document_recipients(name, ("contact_email", "reported_by"))
 	frappe.client_cache.delete_value("notifications::Service Ticket")
 
 
@@ -368,3 +364,28 @@ def _skip_open_on_status_mail() -> None:
 		return
 	frappe.db.set_value("Notification", name, "condition", condition, update_modified=False)
 	frappe.client_cache.delete_value("notifications::Service Ticket")
+
+
+def _limit_status_mail_to_customer() -> None:
+	"""Status mail goes to this ticket's contact and creator. A role would reach every desk."""
+	_ensure_document_recipients("Service Ticket - Status Changed", ("contact_email", "reported_by"), drop_roles=True)
+
+
+def _ensure_document_recipients(name, fields, drop_roles=False) -> None:
+	if not frappe.db.exists("Notification", name):
+		return
+	notice = frappe.get_doc("Notification", name)
+	changed = False
+	if drop_roles:
+		for row in list(notice.recipients):
+			if row.receiver_by_role:
+				notice.remove(row)
+				changed = True
+	present = {row.receiver_by_document_field for row in notice.recipients}
+	for fieldname in fields:
+		if fieldname not in present:
+			notice.append("recipients", {"receiver_by_document_field": fieldname})
+			changed = True
+	if changed:
+		notice.save(ignore_permissions=True)
+		frappe.client_cache.delete_value("notifications::Service Ticket")

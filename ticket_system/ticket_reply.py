@@ -44,16 +44,16 @@ def _is_human_reply(doc):
 	return str(frappe.form_dict.get("cmd") or "") in HUMAN_REPLY_COMMANDS
 
 
-def _email_unregistered(doc, ticket, recipient):
-	"""An unregistered sender has no portal, so every staff reply goes to their own email."""
-	if frappe.flags.get("skip_ticket_reply_email") or "@" not in recipient:
+def _email_unregistered(doc, ticket, recipients):
+	"""An unregistered sender has no portal, so every staff reply goes to the customer addresses."""
+	if frappe.flags.get("skip_ticket_reply_email") or not _is_human_reply(doc):
 		return
-	if not _is_human_reply(doc):
-		return
-	if str(doc.comment_email or "").strip().lower() == recipient.lower():
+	author = str(doc.comment_email or "").strip().lower()
+	recipients = [email for email in recipients if email.lower() != author]
+	if not recipients:
 		return
 	frappe.sendmail(
-		recipients=[recipient],
+		recipients=recipients,
 		subject=f"Re: {_title(ticket)} ({ticket.name})",
 		message=doc.content or "",
 		reference_doctype=doc.reference_doctype,
@@ -63,22 +63,24 @@ def _email_unregistered(doc, ticket, recipient):
 
 
 def _notify_customer(doc, ticket):
-	recipient = str(ticket.get("contact_email") or "").strip()
+	from ticket_system.service_operations.services.mail import customer_update_recipients
+
+	recipients = customer_update_recipients(ticket)
 	if ticket.get("ticket_user_type") == "Unregistered User":
-		_email_unregistered(doc, ticket, recipient)
+		_email_unregistered(doc, ticket, recipients)
 		return
 	from ticket_system.api import account_users
 
 	targets = account_users(ticket.get("customer"))
 	if not targets:
-		user = _user_by_email(recipient)
+		user = _user_by_email(recipients[0] if recipients else "")
 		targets = [user] if user else []
 	title = f"Service management replied on {ticket.name}"
 	text = _snippet(doc.content)
-	if _first_notice(doc.reference_doctype, ticket.name, targets) and "@" in recipient:
+	if _first_notice(doc.reference_doctype, ticket.name, targets) and recipients:
 		subject = _title(ticket)
 		frappe.sendmail(
-			recipients=[recipient],
+			recipients=recipients,
 			subject=f"Re: {subject} ({ticket.name})",
 			message=doc.content or "",
 			reference_doctype=doc.reference_doctype,

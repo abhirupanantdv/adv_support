@@ -68,15 +68,10 @@ STATUS_NOTIFICATION = "Service Ticket - Status Changed"
 
 
 def ensure_status_mail_to_sender():
-    """Status changes must also reach the ticket's own email, which is the only way an
-    unregistered sender hears about them."""
-    if not frappe.db.exists("Notification", STATUS_NOTIFICATION):
-        return
-    notification = frappe.get_doc("Notification", STATUS_NOTIFICATION)
-    if any(row.get("receiver_by_document_field") == "contact_email" for row in notification.recipients):
-        return
-    notification.append("recipients", {"receiver_by_document_field": "contact_email"})
-    notification.save(ignore_permissions=True)
+    """Status changes reach the ticket contact and the person who created it."""
+    from ticket_system.service_operations.services.desk_mail import _limit_status_mail_to_customer
+
+    _limit_status_mail_to_customer()
     frappe.db.commit()
 
 

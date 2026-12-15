@@ -5,6 +5,20 @@ from __future__ import annotations
 import frappe
 
 
+def customer_update_recipients(ticket) -> list[str]:
+	"""The contact and the person who created the ticket. One copy when they share an address."""
+	found = []
+	seen = set()
+	for fieldname in ("contact_email", "reported_by"):
+		email = str(ticket.get(fieldname) or "").strip()
+		key = email.lower()
+		if "@" not in key or key in seen:
+			continue
+		seen.add(key)
+		found.append(email)
+	return found
+
+
 def default_outgoing_sender() -> str | None:
 	"""Mailbox Hostinger will accept. Any other From address is rejected."""
 	if not frappe.db.exists("DocType", "Email Account"):

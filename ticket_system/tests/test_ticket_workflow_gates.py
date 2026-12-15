@@ -557,6 +557,109 @@ class TestTicketWorkflowGates(IntegrationTestCase):
 		self.assertNotIn("desk_handovers", mapped)
 		self.assertNotIn("escalation_reason", mapped)
 
+	def test_each_ticket_mails_only_its_own_desk_and_its_creator(self):
+		from ticket_system.service_operations.services.acknowledgement import send_opened_notice
+		from ticket_system.service_operations.services.desk_mail import (
+			_enable_customer_ticket_notice,
+			_limit_status_mail_to_customer,
+		)
+
+		if frappe.db.exists("Notification", "Service Ticket - New"):
+			frappe.db.set_value("Notification", "Service Ticket - New", "enabled", 0, update_modified=False)
+		_enable_customer_ticket_notice()
+		status_notice = frappe.get_doc("Notification", "Service Ticket - Status Changed")
+		status_notice.append("recipients", {"receiver_by_role": "ITSM Service Desk User"})
+		status_notice.save(ignore_permissions=True)
+		_limit_status_mail_to_customer()
+		frappe.client_cache.delete_value("notifications::Service Ticket")
+		status_notice = frappe.get_doc("Notification", "Service Ticket - Status Changed")
+		self.assertFalse(any(row.receiver_by_role for row in status_notice.recipients))
+		self.assertEqual(frappe.db.get_value("Notification", "Service Ticket - New", "enabled"), 0)
+
+		other_l1 = self._group("L1", self.l2.name)
+		l1_manager = self._user("First Desk")
+		other_manager = self._user("Second Desk")
+		l2_manager = self._user("Third Desk")
+		l1_member = self._user("First Member")
+		other_member = self._user("Second Member")
+		l2_member = self._user("Third Member")
+		self.l1.manager = l1_manager
+		self.l1.save()
+		self._add_member(self.l1, l1_member)
+		other_l1.manager = other_manager
+		other_l1.save()
+		self._add_member(other_l1, other_member)
+		self.l2.manager = l2_manager
+		self.l2.save()
+		self._add_member(self.l2, l2_member)
+
+		first = self._ticket_for(self.l1.name, "keeper@example.com", "maker@example.com")
+		second = self._ticket_for(other_l1.name, "other-keeper@example.com", "other-maker@example.com")
+		self.assertEqual(self._addresses(first.name, "%Assigned to your group%"), {l1_manager, l1_member})
+		self.assertEqual(self._addresses(second.name, "%Assigned to your group%"), {other_manager, other_member})
+		self.assertNotIn("maker@example.com", self._addresses(first.name, "%Assigned to your group%"))
+
+		frappe.set_user(l1_member)
+		first.accept_ticket()
+		first.reload()
+		first.request_escalation("Checked the logs.", "The fault is beyond L1.")
+		frappe.set_user("Administrator")
+		self.assertEqual(self._addresses(first.name, "%Escalated to your group%"), {l2_manager, l2_member})
+
+		first.reload()
+		first.status = "Work In Progress"
+		first.save()
+		status = self._addresses(first.name, "%has updated your request%")
+		self.assertTrue({"keeper@example.com", "maker@example.com"} <= status)
+		self.assertTrue(status.isdisjoint({other_manager, other_member, l2_manager, l2_member, l1_manager, l1_member}))
+
+		received = self._addresses(first.name, "%Service request received%")
+		self.assertEqual(received, {"keeper@example.com", "maker@example.com"})
+		send_opened_notice(first)
+		self.assertEqual(self._addresses(first.name, "%Service request opened%"), {"keeper@example.com", "maker@example.com"})
+
+		same = self._ticket_for(self.l1.name, "same-person@example.com", "same-person@example.com")
+		send_opened_notice(same)
+		self.assertEqual(self._addresses(same.name, "%Service request opened%"), {"same-person@example.com"})
+
+	def _addresses(self, ticket_name, message_like):
+		from email.utils import parseaddr
+
+		parents = frappe.get_all(
+			"Email Queue",
+			filters={
+				"reference_doctype": "Service Ticket",
+				"reference_name": ticket_name,
+				"message": ["like", message_like],
+			},
+			pluck="name",
+		)
+		if not parents:
+			return set()
+		found = set()
+		for raw in frappe.get_all(
+			"Email Queue Recipient",
+			filters={"parent": ["in", parents]},
+			pluck="recipient",
+		):
+			email = (parseaddr(raw)[1] or raw or "").strip().lower()
+			if email:
+				found.add(email)
+		return found
+
+	def _ticket_for(self, group, contact, reported_by):
+		return frappe.get_doc(
+			{
+				"doctype": "Service Ticket",
+				"customer": self.customer,
+				"subject": "Gate ticket",
+				"contact_email": contact,
+				"reported_by": reported_by,
+				"assignment_group": group,
+				"ticket_type": self.ticket_type,
+			}
+		).insert()
+
 	def _hold_comments(self, ticket_name, status):
 		prefix = f"Hold ({status}): "
 		reasons = []
