@@ -146,8 +146,8 @@ export async function markNotificationRead(name) {
   );
 }
 
-export async function postReply(id, message, images = []) {
-  const payload = { message, images };
+export async function postReply(id, message, images = [], replyTo = "") {
+  const payload = { message, images, replyTo };
   if (ON_SITE) {
     return siteCall("reply_ticket", {
       method: "POST",

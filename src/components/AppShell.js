@@ -4,6 +4,8 @@ import { useAuth } from "@/components/AuthProvider";
 import Notifications from "@/components/Notifications";
 import Logo from "@/components/Logo";
 import TourButton, { startPageTour, usePageTour } from "@/components/ProductTour";
+import SupportChat from "@/components/SupportChat";
+import { useTickets } from "@/components/TicketsProvider";
 import { IconHome, IconPlus, IconSearch, IconTickets, IconTour, IconUser, pagePad } from "@/components/ui";
 
 const NavSearchContext = createContext(null);
@@ -250,12 +252,19 @@ function NavSearchBar({ inputRef, query, onQuery, onClose }) {
   );
 }
 
+function watchesLiveThread(pathname, chatOpen) {
+  if (chatOpen) return true;
+  return /^\/tickets\/(?!new(?:\/|$))[^/]+/.test(pathname);
+}
+
 export default function AppShell({ children }) {
   usePageTour();
+  const { reloadTickets } = useTickets();
   const location = useLocation();
   const navigate = useNavigate();
   const { pathname } = location;
   const [open, setOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [searchPresent, setSearchPresent] = useState(false);
   const [searchShown, setSearchShown] = useState(false);
   const [query, setQuery] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
@@ -358,6 +367,23 @@ export default function AppShell({ children }) {
   }, []);
 
   useEffect(() => {
+    function openChat() {
+      setChatOpen(true);
+    }
+    window.addEventListener("anant-open-chat", openChat);
+    return () => window.removeEventListener("anant-open-chat", openChat);
+  }, []);
+
+  const liveThread = watchesLiveThread(pathname, chatOpen);
+  useEffect(() => {
+    if (!liveThread) return undefined;
+    const id = window.setInterval(() => {
+      reloadTickets().catch(() => {});
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [liveThread, reloadTickets]);
+
+  useEffect(() => {
     const tops = new WeakMap();
     let frame = 0;
     let latestTop = 0;
@@ -457,6 +483,7 @@ export default function AppShell({ children }) {
           </div>
         </header>
         <div className="flex h-full min-h-0 flex-col">{children}</div>
+        <SupportChat open={chatOpen} onOpenChange={setChatOpen} />
       </div>
     </NavSearchContext.Provider>
   );

@@ -529,7 +529,12 @@ async function route(env, req, res, requestUrl) {
     const body = await erp(env, "/api/method/ticket_system.api.reply_ticket", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ticket: name, message: input.message || "", images: input.images || [] }),
+      body: JSON.stringify({
+        ticket: name,
+        message: input.message || "",
+        images: input.images || [],
+        replyTo: input.replyTo || "",
+      }),
     });
     send(res, 200, body.message ?? body);
     return;

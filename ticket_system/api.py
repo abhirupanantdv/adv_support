@@ -44,6 +44,23 @@ TICKET_FIELDS = [
 PRIORITY_FALLBACK = ["P1(Critical)", "P2(High)", "P3(Medium)", "P4(Low)"]
 TICKET_NAME = re.compile(r"^ST-\d{4}-\d+$")
 FILE_NAME = re.compile(r"^[\w.-]+$")
+COMMENT_NAME = re.compile(r"^[\w.-]{1,140}$")
+STATUS_NOTE_PREFIXES = (
+    "Ticket Created",
+    "Hold (",
+    "Coverage re-evaluated",
+    "Service Job created:",
+    "Ticket Closed",
+    "Escalation rejected.",
+    "Cancellation requested:",
+    "Cancellation approved:",
+    "Cancellation rejected.",
+    "Customer approved the resolution.",
+    "Customer rejected the resolution:",
+    "Reopen requested on ",
+    "Reopen marked valid.",
+    "Reopen marked not valid.",
+)
 
 
 def _doctypes():
@@ -656,8 +673,17 @@ def reply_ticket():
     if not _can_use_ticket(ticket):
         frappe.throw(_("You cannot update this ticket."), frappe.PermissionError)
     images = _reply_images(ticket_doctype, ticket, data.get("images"))
-    if not text and not images:
+    body, embedded_id, embedded_snippet = _peel_reply_line(text)
+    if not body and not images:
         frappe.throw(_("Write a reply."))
+    reply_to = _reply_target(ticket_doctype, ticket, data.get("replyTo")) or _reply_target(
+        ticket_doctype, ticket, embedded_id
+    )
+    snippet, author = embedded_snippet, ""
+    if reply_to:
+        looked_up, looked_author = _comment_snippet(reply_to)
+        snippet = snippet or looked_up
+        author = looked_author
 
     user = frappe.session.user
     full_name = frappe.db.get_value("User", user, "full_name") or user
@@ -669,7 +695,7 @@ def reply_ticket():
             "reference_name": ticket,
             "comment_email": user,
             "comment_by": full_name,
-            "content": _reply_html(text, images),
+            "content": _reply_html(body, images, reply_to, snippet, author),
         }
     ).insert(ignore_permissions=True)
 
@@ -1288,17 +1314,18 @@ def _thread_messages(comments):
     for comment in comments or []:
         if not str(comment.get("comment_by") or "").strip():
             continue
-        text, comment_images = _split_comment(comment.get("content"))
+        text, comment_images, reply_id, reply_text, reply_author = _split_comment(comment.get("content"))
         if not text and not comment_images:
             continue
         owner = str(comment.get("owner") or "").strip().lower()
         email = str(comment.get("comment_email") or "").strip().lower()
         mine = bool(portal_user) and (owner == portal_user or email == portal_user)
-        pending.append((comment, text, comment_images, mine))
+        pending.append((comment, text, comment_images, mine, reply_id, reply_text, reply_author))
         images.extend(comment_images)
     by_url = _image_files(images)
     messages = []
-    for comment, text, comment_images, mine in pending:
+    for comment, text, comment_images, mine, reply_id, reply_text, reply_author in pending:
+        kind = "alert" if _is_status_note(text) and not comment_images else "message"
         messages.append(
             {
                 "id": comment.get("name"),
@@ -1307,8 +1334,34 @@ def _thread_messages(comments):
                 "text": text,
                 "images": [_image_payload(image, by_url) for image in comment_images],
                 "at": _to_iso(comment.get("creation")),
+                "kind": kind,
+                "replyTo": reply_id,
+                "replyText": reply_text,
+                "replyAuthor": reply_author,
             }
         )
+    by_id = {message["id"]: message for message in messages}
+    for message in messages:
+        target_id = message.pop("replyTo", "") or ""
+        saved_text = message.pop("replyText", "") or ""
+        saved_author = message.pop("replyAuthor", "") or ""
+        target = by_id.get(target_id)
+        if target or target_id or saved_text:
+            snippet = ""
+            if target:
+                snippet = str(target.get("text") or "").strip()
+                if not snippet and target.get("images"):
+                    snippet = "Attachment"
+            snippet = (snippet or saved_text or "Message")[:180]
+            if target and target.get("from") == "you":
+                author = "You"
+            elif target:
+                author = str(target.get("author") or "").strip() or saved_author or "Service management"
+            else:
+                author = saved_author
+            message["replyTo"] = {"id": target_id, "text": snippet, "author": author}
+        else:
+            message["replyTo"] = None
     return messages
 
 
@@ -1353,8 +1406,68 @@ def _reply_images(ticket_doctype, ticket, raw):
     return saved
 
 
-def _reply_html(text, images):
-    parts = [_to_html(text)] if text else []
+def _reply_target(ticket_doctype, ticket, raw):
+    name = str(raw or "").strip()
+    if not name or not COMMENT_NAME.match(name) or not frappe.db.exists("Comment", name):
+        return ""
+    row = frappe.db.get_value(
+        "Comment",
+        name,
+        ["reference_doctype", "reference_name", "comment_type"],
+        as_dict=True,
+    )
+    if (
+        not row
+        or row.reference_doctype != ticket_doctype
+        or row.reference_name != ticket
+        or row.comment_type != "Comment"
+    ):
+        return ""
+    return name
+
+
+def _is_status_note(text):
+    value = str(text or "").strip()
+    return any(value == prefix or value.startswith(prefix) for prefix in STATUS_NOTE_PREFIXES)
+
+
+def _comment_snippet(name):
+    row = frappe.db.get_value(
+        "Comment",
+        name,
+        ["content", "comment_by", "owner", "comment_email"],
+        as_dict=True,
+    )
+    if not row:
+        return "Message", ""
+    text, comment_images, _reply_id, reply_text, _reply_author = _split_comment(row.content)
+    snippet = (text or reply_text or "").strip()
+    if not snippet and comment_images:
+        snippet = "Attachment"
+    portal_user = str(frappe.session.user or "").strip().lower()
+    owner = str(row.owner or "").strip().lower()
+    email = str(row.comment_email or "").strip().lower()
+    mine = bool(portal_user) and (owner == portal_user or email == portal_user)
+    author = "You" if mine else (str(row.comment_by or "").strip() or "Service management")
+    return (snippet or "Message")[:180], author
+
+
+def _peel_reply_line(text):
+    match = _REPLY_LINE.match(str(text or ""))
+    if not match:
+        return str(text or "").strip(), "", ""
+    rest = str(text or "")[match.end() :].strip()
+    return rest, match.group(1), match.group(2).strip()
+
+
+def _reply_html(text, images, reply_to="", snippet="", author=""):
+    parts = []
+    if reply_to:
+        quote = _escape_html((snippet or "Message")[:180])
+        who = _escape_html(author or "")
+        parts.append(f'<blockquote data-reply-to="{_escape_html(reply_to)}" data-reply-author="{who}"><p>{quote}</p></blockquote>')
+    if text:
+        parts.append(_to_html(text))
     for row in images:
         kind = _media_kind(row.file_name, "") or "file"
         url = _escape_html(row.file_url)
@@ -1371,6 +1484,16 @@ def _reply_html(text, images):
 _MEDIA_TAG = re.compile(r"<(img|video)\b[^>]*>", re.I)
 _FILE_LINK = re.compile(r"""<a\b(?=[^>]*\bdata-kind\s*=\s*(?:"file"|'file'))[^>]*>.*?</a>""", re.I | re.S)
 _IMG_ATTR = re.compile(r"""\b(src|alt|href)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
+_REPLY_MARK = re.compile(
+    r"""<span\b[^>]*\bdata-reply-to\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>(?:\s*</span>)?""",
+    re.I,
+)
+_REPLY_QUOTE = re.compile(r"<blockquote\b([^>]*)>(.*?)</blockquote>", re.I | re.S)
+_REPLY_ATTR = re.compile(
+    r"""\b(data-reply-to|data-reply-author)\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    re.I,
+)
+_REPLY_LINE = re.compile(r"^> \[([\w.-]{1,140})\] ([^\n]*)(?:\n|$)")
 
 
 def _tag_attrs(tag):
@@ -1380,7 +1503,32 @@ def _tag_attrs(tag):
     return attrs
 
 
+def _quote_attrs(attrs):
+    found = {}
+    for match in _REPLY_ATTR.finditer(attrs or ""):
+        found[match.group(1).lower()] = _unescape_html(
+            match.group(2) if match.group(2) is not None else match.group(3) or ""
+        ).strip()
+    return found
+
+
 def _split_comment(html):
+    raw = str(html or "")
+    reply_to = ""
+    reply_text = ""
+    reply_author = ""
+    quote = _REPLY_QUOTE.search(raw)
+    if quote:
+        attrs = _quote_attrs(quote.group(1))
+        if attrs.get("data-reply-to"):
+            reply_to = attrs.get("data-reply-to") or ""
+            reply_author = attrs.get("data-reply-author") or ""
+            reply_text = _plain(quote.group(2))
+            raw = raw[: quote.start()] + raw[quote.end() :]
+    mark = _REPLY_MARK.search(raw)
+    if mark:
+        reply_to = reply_to or _unescape_html(mark.group(1) if mark.group(1) is not None else mark.group(2) or "").strip()
+        raw = raw[: mark.start()] + raw[mark.end() :]
     images = []
 
     def repl(match):
@@ -1403,9 +1551,13 @@ def _split_comment(html):
         images.append({"url": url, "name": name, "kind": "file"})
         return ""
 
-    without = _MEDIA_TAG.sub(repl, str(html or ""))
+    without = _MEDIA_TAG.sub(repl, raw)
     without = _FILE_LINK.sub(file_repl, without)
-    return _plain(without), images
+    text, peeled_id, peeled_text = _peel_reply_line(_plain(without))
+    if peeled_id:
+        reply_to = reply_to or peeled_id
+        reply_text = reply_text or peeled_text
+    return text, images, reply_to, reply_text, reply_author
 
 
 def _image_files(images):

@@ -69,7 +69,7 @@ export default function TicketsProvider({ children }) {
     return () => clearTimeout(id);
   }, [toast]);
 
-  const sendMessage = useCallback(async (id, text, files = []) => {
+  const sendMessage = useCallback(async (id, text, files = [], replyTo = "") => {
     const images = [];
     for (const file of files) {
       const uploaded = await uploadTicketFile(id, file);
@@ -77,7 +77,7 @@ export default function TicketsProvider({ children }) {
       if (!fileId) throw new Error("The file was not saved.");
       images.push(fileId);
     }
-    const body = await postReply(id, text, images);
+    const body = await postReply(id, text, images, replyTo);
     const next = body?.ticket;
     if (!next?.id) throw new Error("The reply was not saved.");
     setTickets((prev) => {

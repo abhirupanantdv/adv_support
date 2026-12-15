@@ -1,6 +1,5 @@
 import { Link, useParams } from "react-router-dom";
 import EmailThread from "@/components/EmailThread";
-import ResolutionChoice from "@/components/ResolutionChoice";
 import { useTickets } from "@/components/TicketsProvider";
 import { IconBack, MissingTicket, PageSkeleton, TicketStatus, pagePad } from "@/components/ui";
 import { formatWhen } from "@/lib/tickets";
@@ -33,7 +32,7 @@ export default function ChatPage() {
           <TicketStatus status={status} />
         </div>
       </div>
-      <EmailThread ticket={ticket} now={now} onSend={sendMessage} variant="page" logTour="chat-log" composeTour="chat-compose" preface={<ResolutionChoice ticket={ticket} />} />
+      <EmailThread ticket={ticket} now={now} onSend={sendMessage} variant="page" logTour="chat-log" composeTour="chat-compose" />
     </div>
   );
 }

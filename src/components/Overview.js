@@ -4,7 +4,6 @@ import { fetchOptions } from "@/lib/erpClient";
 import { byUpdated } from "@/lib/tickets";
 import { useTickets } from "@/components/TicketsProvider";
 // import HomeFaq from "@/components/HomeFaq";
-import SupportChat from "@/components/SupportChat";
 import { IconChat, IconMail, IconPhone, IconSearch, pagePad, primaryBtn } from "@/components/ui";
 
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
@@ -42,7 +41,6 @@ export default function Overview() {
   const [issueQuery, setIssueQuery] = useState("");
   const [issues, setIssues] = useState([]);
   const [now, setNow] = useState(() => new Date());
-  const [chatOpen, setChatOpen] = useState(false);
   const latest = [...tickets].sort(byUpdated)[0];
   const chatHref = latest ? `/tickets/${latest.id}/chat` : "/tickets/new";
   const desk = deskStatus(now);
@@ -206,7 +204,7 @@ export default function Overview() {
                   : "Start a conversation. It stays with the ticket, and you can leave it closed until you want it."}
               </p>
               {latest ? (
-                <button type="button" className={`${primaryBtn} mt-5 self-start`} onClick={() => setChatOpen(true)}>
+                <button type="button" className={`${primaryBtn} mt-5 self-start`} onClick={() => window.dispatchEvent(new Event("anant-open-chat"))}>
                   <IconChat className="size-4" />
                   Open chat
                 </button>
@@ -239,7 +237,6 @@ export default function Overview() {
         </div>
       </section>
 
-      <SupportChat open={chatOpen} onOpenChange={setChatOpen} />
     </div>
   );
 }
